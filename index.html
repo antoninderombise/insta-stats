@@ -187,12 +187,12 @@ nav.tabs a[aria-current=page] i{background:var(--c,var(--ink))}
 /* ============================================================
    CONFIGURATION — noms, couleurs, réglages de l'appli
    ============================================================ */
-const APP_VERSION = '2.1.1';
+const APP_VERSION = '2.2.0';
 const STORE_KEY = 'insta-dashboard.v2';
-const API = 'https://graph.instagram.com/v22.0';
+const HOSTS = {ig:'https://graph.instagram.com/v22.0', fb:'https://graph.facebook.com/v22.0'};
 const ACCOUNTS = {
-  actu:     {name:"Explique-moi l'actu", handle:'explique.moi.lactu', color:'var(--a)', hex:'#ff4d2e'},
-  histoire: {name:"L'histoire musicale", handle:'lhistoiremusicale',  color:'var(--h)', hex:'#3d6bff'}
+  actu:     {name:"Explique-moi l'actu", handle:'explique.moi.lactu', igId:'17841465566134972', color:'var(--a)', hex:'#ff4d2e'},
+  histoire: {name:"L'histoire musicale", handle:'lhistoiremusicale',  igId:'17841446169827118', color:'var(--h)', hex:'#3d6bff'}
 };
 const FORMATS = {reel:'Reels', carrousel:'Carrousels', photo:'Photos'};
 
@@ -329,20 +329,32 @@ function advice(k){
 /* ============================================================
    CONNEXION À L'API INSTAGRAM
    ============================================================ */
-async function api(path,token,params={}){
-  const u=new URL(path.startsWith('http')?path:API+path);
+async function api(path,token,params={},host='ig'){
+  const u=new URL(path.startsWith('http')?path:HOSTS[host]+path);
   for(const[k,v]of Object.entries(params))u.searchParams.set(k,v);
   u.searchParams.set('access_token',token);
   const r=await fetch(u);const j=await r.json().catch(()=>({}));
   if(!r.ok||j.error)throw new Error(j.error?.message||('Erreur '+r.status));
   return j;
 }
+/* Reconnaît le type de clé : clé Instagram (IGAA…, graph.instagram.com)
+   ou clé Facebook issue de la connexion unifiée (EAA…, graph.facebook.com). */
+async function detect(tok,k){
+  const errs=[],want=ACCOUNTS[k];
+  try{const me=await api('/me',tok,{fields:'user_id,username'},'ig');return {host:'ig',node:'me',username:me.username}}catch(e){errs.push('Instagram : '+e.message)}
+  try{const me=await api('/'+want.igId,tok,{fields:'id,username'},'fb');return {host:'fb',node:me.id,username:me.username}}catch(e){errs.push('Facebook : '+e.message)}
+  try{const j=await api('/me/accounts',tok,{fields:'instagram_business_account{id,username}'},'fb');
+    const ig=(j.data||[]).map(p=>p.instagram_business_account).filter(Boolean);const m=ig.find(a=>a.username===want.handle)||ig[0];
+    if(m)return {host:'fb',node:m.id,username:m.username}}catch(e){errs.push('Pages : '+e.message)}
+  try{const me=await api('/me',tok,{fields:'id,username'},'fb');if(me.username)return {host:'fb',node:me.id,username:me.username}}catch(e){}
+  throw new Error(errs.join(' · '));
+}
 const fmtOf=m=>m.media_type==='CAROUSEL_ALBUM'?'carrousel':m.media_type==='IMAGE'?'photo':'reel';
-async function postInsights(m,token){
+async function postInsights(m,token,host){
   const reel=m.media_product_type==='REELS';
   const sets=reel?['views,reach,likes,comments,shares,saved,ig_reels_avg_watch_time','reach,likes,comments,shares,saved']:['views,reach,likes,comments,shares,saved','reach,likes,comments,saved'];
   for(const metric of sets){
-    try{const j=await api(`/${m.id}/insights`,token,{metric});const o={};for(const x of j.data)o[x.name]=x.values?.[0]?.value??x.total_value?.value??0;return o}catch(e){}
+    try{const j=await api(`/${m.id}/insights`,token,{metric},host);const o={};for(const x of j.data)o[x.name]=x.values?.[0]?.value??x.total_value?.value??0;return o}catch(e){}
   }
   return {};
 }
@@ -351,19 +363,20 @@ async function pool(items,n,fn){const out=[];let i=0;await Promise.all(Array.fro
 async function syncAccount(k){
   const A=S.accounts[k];if(!A.token)return;
   // Renouvelle la clé tous les 7 jours (elle expire après 60 jours sans renouvellement)
-  if(Date.now()-A.tokenAt>7*864e5){try{const j=await api('https://graph.instagram.com/refresh_access_token',A.token,{grant_type:'ig_refresh_token'});A.token=j.access_token;A.tokenAt=Date.now()}catch(e){}}
-  const me=await api('/me',A.token,{fields:'user_id,username,profile_picture_url,followers_count,follows_count,media_count'});
+  const H=A.host||'ig',N=A.node||'me';
+  if(H==='ig'&&Date.now()-A.tokenAt>7*864e5){try{const j=await api('https://graph.instagram.com/refresh_access_token',A.token,{grant_type:'ig_refresh_token'});A.token=j.access_token;A.tokenAt=Date.now()}catch(e){}}
+  const me=await api('/'+N,A.token,{fields:'username,profile_picture_url,followers_count,follows_count,media_count'},H);
   let media=[],next=null,page=0;
-  do{const j=next?await api(next,A.token):await api('/me/media',A.token,{fields:'id,caption,media_type,media_product_type,timestamp,permalink,thumbnail_url,media_url,like_count,comments_count',limit:50});
+  do{const j=next?await api(next,A.token):await api('/'+N+'/media',A.token,{fields:'id,caption,media_type,media_product_type,timestamp,permalink,thumbnail_url,media_url,like_count,comments_count',limit:50},H);
     media=media.concat(j.data||[]);next=j.paging?.next?j.paging.next.replace(/[?&]access_token=[^&]*/,''):null;page++}while(next&&page<4);
   media=media.filter(m=>m.media_product_type!=='STORY');
-  const ins=await pool(media,6,m=>postInsights(m,A.token));
+  const ins=await pool(media,6,m=>postInsights(m,A.token,H));
   const seen=new Set(A.seen||[]);
   A.posts=media.map((m,i)=>{const x=ins[i];return {id:m.id,d:m.timestamp,hasTime:true,fmt:fmtOf(m),t:m.caption||'',u:m.permalink,thumb:m.thumbnail_url||(m.media_type==='IMAGE'?m.media_url:''),
     v:x.views??0,r:x.reach??0,l:x.likes??m.like_count??0,c:x.comments??m.comments_count??0,s:x.shares??0,sv:x.saved??0,wt:x.ig_reels_avg_watch_time??null}});
   A.fresh=A.live?A.posts.filter(p=>!seen.has(p.id)).map(p=>p.id):[];
   A.seen=A.posts.map(p=>p.id);
-  try{const until=Math.floor(Date.now()/1000),since=until-29*86400;const j=await api('/me/insights',A.token,{metric:'reach',period:'day',since,until});A.reach=(j.data?.[0]?.values||[]).map(v=>({d:localDay(v.end_time),n:v.value}))}catch(e){}
+  try{const until=Math.floor(Date.now()/1000),since=until-29*86400;const j=await api('/'+N+'/insights',A.token,{metric:'reach',period:'day',since,until},H);A.reach=(j.data?.[0]?.values||[]).map(v=>({d:localDay(v.end_time),n:v.value}))}catch(e){}
   A.profile={username:me.username,followers:me.followers_count,follows:me.follows_count,media:me.media_count,pic:me.profile_picture_url||''};
   A.history=A.history.filter(h=>h.d!==today());A.history.push({d:today(),n:me.followers_count});
   A.live=true;A.lastSync=Date.now();A.error='';
@@ -562,12 +575,12 @@ function viewSettings(){
 
 function openConnect(k){
   $('#sheetBody').innerHTML=`<h2 style="margin:0 0 4px">Connecter ${esc(ACCOUNTS[k].name)}</h2><p class="sub">Colle la clé d'accès générée sur Meta for Developers pour @${esc(ACCOUNTS[k].handle)}.</p>
-    <form id="cf"><label>Clé d'accès<textarea id="tok" required autocomplete="off" spellcheck="false" placeholder="IGAA…"></textarea></label>
+    <form id="cf"><label>Clé d'accès<textarea id="tok" required autocomplete="off" spellcheck="false" placeholder="IGAA… ou EAA…"></textarea></label>
     <p class="sub" id="cmsg"></p><div class="actions"><button class="btn" id="cgo">Vérifier et connecter</button><button type="button" class="btn ghost" id="ccancel">Annuler</button></div></form>`;
   $('#ccancel').onclick=closeSheet;
   $('#cf').onsubmit=async e=>{e.preventDefault();const tok=$('#tok').value.trim().replace(/\s+/g,'');$('#cgo').textContent='Vérification…';
-    try{const me=await api('/me',tok,{fields:'username'});const A=S.accounts[k];
-      const prev={...A};Object.assign(A,{token:tok,tokenAt:Date.now(),error:''});
+    try{const me=await detect(tok,k);const A=S.accounts[k];
+      Object.assign(A,{token:tok,tokenAt:Date.now(),error:'',host:me.host,node:me.node});
       if(me.username!==ACCOUNTS[k].handle)toast('Attention : cette clé est celle de @'+me.username);
       await syncAccount(k);save();closeSheet();render();toast('@'+me.username+' est connecté en direct')}
     catch(err){$('#cgo').textContent='Vérifier et connecter';$('#cmsg').textContent=err instanceof TypeError?"Impossible de joindre Instagram. Dans l'aperçu Claude, la connexion directe est bloquée : elle fonctionne dans l'appli installée sur ton téléphone.":'Clé refusée : '+err.message}};
