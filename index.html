@@ -1,0 +1,600 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Mes comptes Insta</title>
+<meta name="claude:search" content="Application mobile de suivi de deux comptes Instagram, reliée en direct à l'API Instagram : abonnés, vues, portée, engagement, durée de visionnage des Reels, meilleurs créneaux et hashtags. Elle génère des conseils automatiques à partir des chiffres et se met à jour seule. Interface sombre ou claire, barre d'onglets en bas comme une appli de téléphone.">
+<meta name="theme-color" content="#101114">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Insta Stats">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-512.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE: calme, net, une appli de mesure — chiffres d'abord, conseils en clair.
+   IDEA: une table de mixage à deux pistes : chaque compte est un canal avec sa couleur.
+   PICTURE: carte « dernière publication » en direct, courbes et barres piste contre piste.
+   COLOUR and TYPE: fond graphite ou papier, rouge « actu », bleu « histoire » ; Figtree.
+   LAYOUT: colonne mobile, barre d'onglets en bas, feuilles qui montent du bas. */
+:root{color-scheme:light dark;--bg:light-dark(#f4f3ef,#101114);--card:light-dark(#ffffff,#1a1b20);--soft:light-dark(#f4f3ef,#22232a);--ink:light-dark(#15161a,#f1f1f3);--mut:light-dark(#6a6b73,#9a9ba5);--line:light-dark(#e3e1da,#2a2b32);--a:#ff4d2e;--h:#3d6bff;--ok:light-dark(#0a8a4a,#3ddc84);--ko:light-dark(#c62828,#ff6b6b);--warn:light-dark(#a15c00,#ffb347)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Figtree,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow-x:clip}
+button,input,select,textarea{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--h);outline-offset:2px}
+.fig{position:relative;height:180px}.fig>svg{position:absolute;inset:0;width:100%;height:100%}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+.app{max-width:520px;margin:0 auto;padding:calc(env(safe-area-inset-top) + 14px) 16px calc(env(safe-area-inset-bottom) + 96px)}
+.top{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px}
+.top h1{font-size:26px;line-height:1.1;margin:0;font-weight:800;letter-spacing:-.02em}
+.top small{display:block;color:var(--mut);font-size:13px;font-weight:400;letter-spacing:0;margin-top:3px}
+.icon{width:44px;height:44px;border-radius:14px;border:1px solid var(--line);background:var(--card);display:grid;place-items:center;cursor:pointer;flex:none}
+.icon svg{width:20px;height:20px}
+.icon.spin svg{animation:spin 1s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.ptr{height:0;overflow:hidden;text-align:center;font-size:13px;color:var(--mut);transition:height .15s}
+.chips{display:flex;gap:8px;margin:0 0 14px;overflow-x:auto;scrollbar-width:none}
+.chip{flex:none;min-height:36px;padding:0 14px;border-radius:99px;border:1px solid var(--line);background:transparent;cursor:pointer;font-size:14px;font-weight:600;color:var(--mut)}
+.chip[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:16px;margin-bottom:12px}
+.card h2{font-size:17px;margin:0 0 2px;font-weight:800}
+.sub{color:var(--mut);font-size:13px;margin:0 0 12px}
+.badge{display:inline-flex;align-items:center;gap:5px;font-size:12px;font-weight:600;padding:2px 8px;border-radius:99px;background:color-mix(in srgb,var(--mut) 15%,transparent);color:var(--mut);white-space:nowrap}
+.badge.live{background:color-mix(in srgb,var(--ok) 15%,transparent);color:var(--ok)}
+.badge.new{background:var(--c,var(--h));color:#fff}
+.dot{width:10px;height:10px;border-radius:50%;flex:none;display:inline-block}
+.note{font-size:13px;color:var(--mut);margin:4px 2px 14px}
+.empty{padding:18px;text-align:center;color:var(--mut);font-size:14px;border:1px dashed var(--line);border-radius:14px}
+.btn{min-height:44px;padding:0 16px;border-radius:14px;border:0;background:var(--ink);color:var(--bg);font-weight:700;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;text-decoration:none}
+.btn.ghost{background:transparent;color:var(--ink);border:1px solid var(--line)}
+.btn.danger{background:transparent;color:var(--ko);border:1px solid color-mix(in srgb,var(--ko) 40%,transparent)}
+.banner{border-radius:16px;padding:12px 14px;margin-bottom:12px;font-size:14px;background:color-mix(in srgb,var(--warn) 14%,transparent);color:var(--ink);display:flex;gap:10px;align-items:center;justify-content:space-between}
+.banner span{flex:1}.banner a{color:inherit;font-weight:700;white-space:nowrap;flex:none}
+</style>
+<div class="app">
+<header class="top">
+  <h1 id="title">Vue globale<small id="subtitle"></small></h1>
+  <button class="icon" id="refreshBtn" aria-label="Actualiser"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M21 12a9 9 0 1 1-2.6-6.4M21 3v6h-6"/></svg></button>
+</header>
+<div class="ptr" id="ptr">Relâche pour actualiser</div>
+<div class="chips" id="period" role="group" aria-label="Période">
+  <button class="chip" data-p="7">7 jours</button>
+  <button class="chip" data-p="30">30 jours</button>
+  <button class="chip" data-p="90">90 jours</button>
+  <button class="chip" data-p="0">Tout</button>
+</div>
+
+<style>
+.duo{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-bottom:12px}
+.acc{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:14px;border-top:4px solid var(--c);text-decoration:none;color:inherit;display:block}
+.acc .n{font-size:13px;font-weight:600;color:var(--mut)}
+.big{font-size:clamp(28px,8vw,36px);font-weight:800;line-height:1.05;letter-spacing:-.02em;margin:6px 0 2px;font-variant-numeric:tabular-nums}
+.delta{font-size:13px;font-weight:600;white-space:nowrap}
+.delta.up{color:var(--ok)}.delta.down{color:var(--ko)}.delta.flat{color:var(--mut)}
+.mini{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 8px;margin-top:10px;font-size:12px;color:var(--mut)}
+.mini b{display:block;color:var(--ink);font-size:15px;font-variant-numeric:tabular-nums}
+.pair{margin:0 0 14px}.pair:last-child{margin:0}
+.pair .lab{font-size:14px;font-weight:600;margin-bottom:6px}
+.row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:center;margin:4px 0}
+.track{height:12px;border-radius:6px;background:color-mix(in srgb,var(--mut) 14%,transparent);overflow:hidden}
+.fill{height:100%;border-radius:6px;background:var(--c);transition:width .5s ease}
+.val{font-size:13px;font-variant-numeric:tabular-nums;color:var(--mut);min-width:64px;text-align:right;white-space:nowrap}
+.legend{display:flex;gap:14px;flex-wrap:wrap;font-size:13px;color:var(--mut);margin-bottom:12px}
+.legend span{display:inline-flex;gap:6px;align-items:center}
+.tip{display:grid;grid-template-columns:6px minmax(0,1fr);gap:12px;padding:12px 0;border-top:1px solid var(--line)}
+.tip:first-of-type{border-top:0;padding-top:2px}
+.tip i{border-radius:3px;background:var(--tc)}
+.tip b{display:block;font-size:15px;line-height:1.3}
+.tip p{margin:3px 0 0;font-size:14px;color:var(--mut)}
+.tip .who{font-size:12px;font-weight:700;color:var(--wc);margin-bottom:2px}
+</style>
+<main id="view"></main>
+</div>
+
+<style>
+.kpis{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-bottom:12px}
+.kpi{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:12px 14px}
+.kpi b{display:block;font-size:22px;font-weight:800;line-height:1.15;font-variant-numeric:tabular-nums}
+.kpi span{font-size:13px;color:var(--mut)}
+.kpi em{display:block;font-style:normal;font-size:12px;color:var(--mut);margin-top:2px}
+.hero{border-radius:22px;padding:16px;margin-bottom:12px;background:var(--c);color:#fff}
+.hero .h{display:flex;justify-content:space-between;align-items:center;gap:8px;font-weight:600;font-size:14px}
+.hero .big{color:#fff}.hero .delta{color:#fff;opacity:.92}
+.hero .badge{background:rgba(255,255,255,.22);color:#fff}
+.last{display:grid;grid-template-columns:72px minmax(0,1fr);gap:12px;align-items:start}
+.thumb{width:72px;height:96px;border-radius:12px;background:var(--soft) center/cover;display:grid;place-items:center;color:var(--mut);font-size:11px;font-weight:700}
+.last .t{font-weight:700;font-size:15px;line-height:1.3;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.vs{display:inline-block;margin-top:8px;font-size:13px;font-weight:700;padding:4px 10px;border-radius:99px}
+.vs.up{background:color-mix(in srgb,var(--ok) 15%,transparent);color:var(--ok)}
+.vs.down{background:color-mix(in srgb,var(--ko) 13%,transparent);color:var(--ko)}
+.vs.flat{background:var(--soft);color:var(--mut)}
+.fmt{display:grid;grid-template-columns:92px minmax(0,1fr) auto;gap:10px;align-items:center;padding:8px 0;border-top:1px solid var(--line)}
+.fmt:first-of-type{border-top:0}
+.fmt .f{font-weight:700;font-size:14px}.fmt .f small{display:block;font-weight:400;color:var(--mut);font-size:12px}
+.win{font-size:11px;font-weight:700;color:var(--c);margin-left:4px}
+.slots{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px;align-items:end;height:120px;margin:6px 0 4px}
+.slots div{display:flex;flex-direction:column;justify-content:flex-end;height:100%;gap:4px;text-align:center;font-size:11px;color:var(--mut)}
+.slots span{display:block;border-radius:6px 6px 3px 3px;background:color-mix(in srgb,var(--c) 35%,transparent);min-height:3px}
+.slots .best span{background:var(--c)}
+.slots .best{color:var(--ink);font-weight:700}
+.post{display:grid;grid-template-columns:28px minmax(0,1fr) auto;gap:10px;align-items:center;padding:10px 0;border-top:1px solid var(--line);cursor:pointer;width:100%;background:none;border-left:0;border-right:0;border-bottom:0;text-align:left}
+.post:first-of-type{border-top:0}
+.rank{font-weight:800;font-size:18px;color:var(--c);text-align:center}
+.post .t{font-weight:600;font-size:14px;line-height:1.3;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.post .m{font-size:12px;color:var(--mut)}
+.post .v{font-weight:800;font-size:15px;text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.post .v small{display:block;font-weight:400;font-size:11px;color:var(--mut)}
+.tags{display:flex;flex-wrap:wrap;gap:8px}
+.tag{font-size:13px;padding:6px 10px;border-radius:10px;background:var(--soft)}
+.tag b{font-variant-numeric:tabular-nums;margin-left:6px}
+</style>
+
+<style>
+.sheet-bg{position:fixed;inset:0;background:rgba(0,0,0,.45);opacity:0;pointer-events:none;transition:opacity .2s;z-index:30}
+.sheet-bg.on{opacity:1;pointer-events:auto}
+.sheet{position:fixed;left:0;right:0;bottom:0;max-width:520px;margin:0 auto;background:var(--card);border-radius:24px 24px 0 0;padding:10px 18px calc(env(safe-area-inset-bottom) + 20px);transform:translateY(105%);visibility:hidden;transition:transform .25s ease,visibility .25s;z-index:31;max-height:88vh;overflow-y:auto}
+.sheet.on{transform:none;visibility:visible}
+.grab{width:40px;height:5px;border-radius:3px;background:var(--line);margin:0 auto 14px}
+.grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:12px 0}
+.grid3 div{background:var(--soft);border-radius:14px;padding:10px}
+.grid3 b{display:block;font-size:18px;font-variant-numeric:tabular-nums}.grid3 span{font-size:12px;color:var(--mut)}
+.actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.actions>*{flex:1 1 140px}
+label{display:block;font-size:13px;font-weight:600;color:var(--mut);margin-bottom:10px}
+input,select,textarea{display:block;width:100%;margin-top:4px;min-height:44px;padding:10px 12px;border-radius:12px;border:1px solid var(--line);background:var(--bg);font-size:16px}
+textarea{min-height:96px;font-family:ui-monospace,Menlo,monospace;font-size:13px;word-break:break-all}
+.conn{display:grid;grid-template-columns:44px minmax(0,1fr);gap:12px;align-items:center;padding:12px 0;border-top:1px solid var(--line)}
+.conn:first-of-type{border-top:0}
+.av{width:44px;height:44px;border-radius:50%;background:var(--c) center/cover;color:#fff;display:grid;place-items:center;font-weight:800}
+.conn b{display:block}.conn span{font-size:13px;color:var(--mut)}
+.set{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:10px 0;border-top:1px solid var(--line);font-size:15px}
+.set:first-of-type{border-top:0}
+.set select{width:auto;margin:0;min-height:40px}
+ol.steps{padding-left:20px;margin:6px 0;font-size:14px}ol.steps li{margin:6px 0}
+details summary{cursor:pointer;font-weight:700;min-height:44px;display:flex;align-items:center}
+.toast{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom) + 92px);transform:translateX(-50%) translateY(20px);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:12px;font-size:14px;font-weight:600;opacity:0;transition:.2s;z-index:40;pointer-events:none;max-width:90vw}
+.toast.on{opacity:1;transform:translateX(-50%)}
+nav.tabs{position:fixed;left:0;right:0;bottom:0;z-index:20;background:color-mix(in srgb,var(--card) 88%,transparent);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border-top:1px solid var(--line);padding:6px 8px calc(env(safe-area-inset-bottom) + 6px)}
+nav.tabs .in{max-width:520px;margin:0 auto;display:grid;grid-template-columns:repeat(4,minmax(0,1fr))}
+nav.tabs a{display:flex;flex-direction:column;align-items:center;gap:2px;min-height:52px;justify-content:center;text-decoration:none;color:var(--mut);font-size:11px;font-weight:600;border-radius:12px}
+nav.tabs a svg{width:22px;height:22px}
+nav.tabs a[aria-current=page]{color:var(--ink)}
+nav.tabs i{width:18px;height:3px;border-radius:2px;background:transparent;margin-top:2px}
+nav.tabs a[aria-current=page] i{background:var(--c,var(--ink))}
+</style>
+<div class="sheet-bg" id="sheetBg"></div>
+<div class="sheet" id="sheet" role="dialog" aria-modal="true"><div class="grab"></div><div id="sheetBody"></div></div>
+<div class="toast" id="toast" role="status"></div>
+<nav class="tabs" aria-label="Navigation">
+  <div class="in">
+    <a href="#global" data-v="global"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>Global<i></i></a>
+    <a href="#actu" data-v="actu" style="--c:var(--a)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 9h10M7 13h10M7 17h6"/></svg>L'actu<i></i></a>
+    <a href="#histoire" data-v="histoire" style="--c:var(--h)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2.5"/></svg>Histoire<i></i></a>
+    <a href="#reglages" data-v="reglages"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>Réglages<i></i></a>
+  </div>
+</nav>
+
+<script>
+{
+/* ============================================================
+   CONFIGURATION — noms, couleurs, réglages de l'appli
+   ============================================================ */
+const APP_VERSION = '2.0.0';
+const STORE_KEY = 'insta-dashboard.v2';
+const API = 'https://graph.instagram.com/v22.0';
+const ACCOUNTS = {
+  actu:     {name:"Explique-moi l'actu", handle:'explique.moi.lactu', color:'var(--a)', hex:'#ff4d2e'},
+  histoire: {name:"L'histoire musicale", handle:'lhistoiremusicale',  color:'var(--h)', hex:'#3d6bff'}
+};
+const FORMATS = {reel:'Reels', carrousel:'Carrousels', photo:'Photos'};
+
+/* Instantané de départ (relevé le 07/12/2026), affiché tant qu'un compte n'est pas connecté en direct.
+   Publication : [date ISO, format, légende, vues, portée, likes, commentaires, partages, enregistrements, lien] */
+const SNAPSHOT = {
+  actu: {followers:3, history:[['2026-12-07',3]], posts:[
+    ['2026-12-06T17:52:48Z','reel','Pourquoi 2,99 € te paraît tellement moins cher que 3 € ? #psychologie #biaiscognitifs #marketing #consommation #lesavaistu',142,117,3,0,0,0,'https://www.instagram.com/reel/Dgnbxq1pgbq/']]},
+  histoire: {followers:67, history:[['2026-12-07',67]], posts:[
+    ['2026-12-06','reel','Le plus grand tube rock des 90\'s porte le nom d\'un déodorant (Nirvana) #nirvana #grunge #rock90s #histoiredelamusique',1608,1398,99,0,12,13,'https://www.instagram.com/p/Dgk063_A2LJ/'],
+    ['2026-12-06','reel','Céline Dion ne voulait pas chanter la chanson de Titanic #celinedion #titanic #histoiredelamusique',337,291,16,1,3,3,'https://www.instagram.com/p/DgnUI2dKDoo/'],
+    ['2026-12-05','reel','Johnny Hallyday : son vrai nom, c\'est Jean-Philippe Smet #johnnyhallyday #rockfrançais #histoiredelamusique',1372,1180,60,0,14,8,'https://www.instagram.com/p/DgiRbi8AFP4/'],
+    ['2026-12-04','reel','Last Christmas a mis 36 ans à devenir numéro 1 #lastchristmas #wham #noël #histoiredelamusique',504,404,5,0,7,2,'https://www.instagram.com/p/Dgfr6Cigr_-/'],
+    ['2026-12-03','reel','Bienvenue sur ma chaîne ! #histoiredelamusique #musique #culturemusicale',87,63,3,0,1,0,'https://www.instagram.com/p/DgdS7VgAvRg/'],
+    ['2026-12-03','reel','Michael Jackson expliqué comme si t\'avais 5 ans #michaeljackson #thriller #histoiredelamusique',212,163,4,2,4,0,'https://www.instagram.com/p/DgdQX_bAhx0/'],
+    ['2026-12-02','reel','AC/DC dans les années 80 : l\'arrivée de Brian Johnson #acdc #hardrock #histoiredurock',225,173,11,0,4,1,'https://www.instagram.com/p/DgakW63ArOE/'],
+    ['2026-11-27','reel','1973 – 1979 : les années 70 d\'AC/DC en 2 min 30 #acdc #music #viralreels',363,292,11,1,4,1,'https://www.instagram.com/p/DgQT7UEgLM7/']]}
+};
+
+/* ============================================================
+   ÉTAT ET STOCKAGE (sur le téléphone uniquement)
+   ============================================================ */
+const snapPost=a=>({id:a[9]||a[0]+a[2].slice(0,12),d:a[0],hasTime:a[0].length>10,fmt:a[1],t:a[2],v:a[3],r:a[4],l:a[5],c:a[6],s:a[7],sv:a[8],u:a[9],thumb:'',wt:null});
+const snapAcc=k=>({token:'',tokenAt:0,live:false,lastSync:0,error:'',profile:{username:ACCOUNTS[k].handle,followers:SNAPSHOT[k].followers,pic:''},
+  history:SNAPSHOT[k].history.map(([d,n])=>({d,n})),posts:SNAPSHOT[k].posts.map(snapPost),seen:SNAPSHOT[k].posts.map(a=>a[9]),reach:[],fresh:[]});
+let S;
+try{S=JSON.parse(localStorage.getItem(STORE_KEY))}catch(e){}
+if(!S||!S.accounts)S={theme:'auto',period:30,refreshMin:5,accounts:{actu:snapAcc('actu'),histoire:snapAcc('histoire')}};
+const save=()=>{try{localStorage.setItem(STORE_KEY,JSON.stringify(S))}catch(e){}};
+
+/* ============================================================
+   OUTILS
+   ============================================================ */
+const $=s=>document.querySelector(s);
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const nf=new Intl.NumberFormat('fr-FR');
+const fmtN=n=>!isFinite(n)?'—':n>=10000?nf.format(Math.round(n/100)/10)+' k':nf.format(Math.round(n));
+const pct=(n,d=1)=>isFinite(n)?n.toLocaleString('fr-FR',{maximumFractionDigits:d})+' %':'—';
+const pad=n=>String(n).padStart(2,'0');
+const localDay=t=>{const d=new Date(t);return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())};
+const today=()=>localDay(Date.now());
+const toDate=s=>s.length===10?new Date(s+'T12:00:00'):new Date(s);
+const MONTHS=['janv.','févr.','mars','avr.','mai','juin','juil.','août','sept.','oct.','nov.','déc.'];
+const fDate=s=>{const d=toDate(s);return d.getDate()+' '+MONTHS[d.getMonth()]};
+const ago=t=>{const m=Math.round((Date.now()-t)/6e4);return m<1?"à l'instant":m<60?`il y a ${m} min`:m<1440?`il y a ${Math.round(m/60)} h`:`il y a ${Math.round(m/1440)} j`};
+const ageH=p=>(Date.now()-toDate(p.d).getTime())/36e5;
+const inter=p=>p.l+p.c+p.s+p.sv;
+const base=p=>p.r||p.v;
+const eng=p=>base(p)?inter(p)/base(p)*100:NaN;
+const ok=x=>x!=null&&isFinite(x);
+const mean=a=>{a=a.filter(ok);return a.length?a.reduce((x,y)=>x+y,0)/a.length:NaN};
+const median=a=>{a=a.filter(ok).sort((x,y)=>x-y);if(!a.length)return NaN;const m=a.length>>1;return a.length%2?a[m]:(a[m-1]+a[m])/2};
+const title=p=>{const t=(p.t||'').replace(/#[\p{L}\p{N}_]+/gu,'').trim().split('\n')[0];return t||'Sans légende'};
+const tagsOf=p=>((p.t||'').match(/#[\p{L}\p{N}_]+/gu)||[]).map(x=>x.toLowerCase());
+const toast=m=>{const t=$('#toast');t.textContent=m;t.classList.add('on');clearTimeout(toast.h);toast.h=setTimeout(()=>t.classList.remove('on'),2600)};
+const DAYS=['Dim','Lun','Mar','Mer','Jeu','Ven','Sam'];
+const DAYS_L=['dimanche','lundi','mardi','mercredi','jeudi','vendredi','samedi'];
+const SLOTS=[['matin',6,12],['midi',12,14],['après-midi',14,18],['soir',18,22],['nuit',22,30]];
+const slotOf=h=>{h=h<6?h+24:h;return SLOTS.find(s=>h>=s[1]&&h<s[2])[0]};
+
+/* ============================================================
+   CALCULS
+   ============================================================ */
+function stats(k){
+  const A=S.accounts[k],from=S.period?Date.now()-S.period*864e5:-Infinity;
+  const all=[...A.posts].sort((a,b)=>toDate(b.d)-toDate(a.d));
+  const posts=all.filter(p=>toDate(p.d).getTime()>=from);
+  const hist=[...A.history].sort((a,b)=>a.d<b.d?-1:1);
+  const inP=hist.filter(h=>toDate(h.d).getTime()>=from),before=hist.filter(h=>toDate(h.d).getTime()<from).pop();
+  const fl=before?[before,...inP]:inP;
+  const gain=fl.length>1?fl[fl.length-1].n-fl[0].n:null;
+  const sum=f=>posts.reduce((a,p)=>a+(f(p)||0),0);
+  const reach=sum(p=>p.r);
+  const byFmt={};for(const p of posts)(byFmt[p.fmt]??=[]).push(p);
+  const fmts=Object.entries(byFmt).map(([f,ps])=>({f,n:ps.length,v:mean(ps.map(p=>p.v)),e:mean(ps.map(eng))}));
+  const span=Math.max(7,(Date.now()-toDate(all[all.length-1]?.d||today()).getTime())/864e5),weeks=(S.period?Math.min(S.period,span):span)/7;
+  return {A,all,posts,fl,followers:A.profile.followers,gain,gainPct:gain!=null&&fl[0].n?gain/fl[0].n*100:null,
+    views:sum(p=>p.v),reach,avgV:posts.length?sum(p=>p.v)/posts.length:NaN,medV:median(posts.map(p=>p.v)),
+    eng:mean(posts.map(eng)),saveRate:reach?sum(p=>p.sv)/reach*100:NaN,shareRate:reach?sum(p=>p.s)/reach*100:NaN,
+    comRate:reach?sum(p=>p.c)/reach*100:NaN,likes:sum(p=>p.l),shares:sum(p=>p.s),saves:sum(p=>p.sv),comments:sum(p=>p.c),
+    wt:mean(posts.filter(p=>p.fmt==='reel').map(p=>p.wt)),perWeek:posts.length/weeks,fmts};
+}
+function bestDays(posts){
+  const g=Array.from({length:7},()=>[]);for(const p of posts)g[toDate(p.d).getDay()].push(p.v);
+  return [1,2,3,4,5,6,0].map(i=>({i,n:g[i].length,v:mean(g[i])}));
+}
+function bestSlots(posts){
+  const g={};for(const p of posts.filter(p=>p.hasTime))(g[slotOf(toDate(p.d).getHours())]??=[]).push(p.v);
+  return Object.entries(g).map(([s,v])=>({s,n:v.length,v:mean(v)})).sort((a,b)=>b.v-a.v);
+}
+function bestTags(posts){
+  const g={};for(const p of posts)for(const t of new Set(tagsOf(p)))(g[t]??=[]).push(p.v);
+  const all=mean(posts.map(p=>p.v));
+  return Object.entries(g).filter(([,v])=>v.length>=2).map(([t,v])=>({t,n:v.length,v:mean(v),lift:mean(v)/all})).sort((a,b)=>b.v-a.v);
+}
+
+/* ---------- Conseils automatiques ---------- */
+function advice(k){
+  const st=stats(k),P=st.posts,out=[],add=(score,tone,title,text)=>out.push({score,tone,title,text,k});
+  if(!P.length){add(9,'warn','Publie pour démarrer l\'analyse','Aucune publication sur la période choisie : élargis la période ou publie ta prochaine vidéo.');return out}
+  const last=st.all[0],others=st.all.slice(1,11);
+  if(last&&others.length>=2){
+    const m=median(others.map(p=>p.v)),r=last.v/m;
+    if(ageH(last)<48){
+      if(r>=1.3)add(10,'ok','Ta dernière vidéo démarre fort',`« ${title(last)} » a déjà ${fmtN(last.v)} vues, soit ${pct((r-1)*100,0)} de plus que ta médiane. Réponds vite aux commentaires et partage-la en story pour prolonger l'élan.`);
+      else if(r<0.6&&ageH(last)>6)add(8,'warn','Ta dernière vidéo démarre lentement',`« ${title(last)} » est à ${fmtN(last.v)} vues après ${Math.round(ageH(last))} h, contre ${fmtN(m)} en médiane. Repartage-la en story et épingle un commentaire qui pose une question.`);
+    }
+  }
+  const f=st.fmts.filter(x=>x.n>=2);
+  if(f.length>=2){const b=[...f].sort((a,c)=>c.v-a.v)[0],w=[...f].sort((a,c)=>a.v-c.v)[0];
+    if(b.v>w.v*1.25)add(7,'ok',`Les ${FORMATS[b.f].toLowerCase()} marchent le mieux`,`${fmtN(b.v)} vues en moyenne contre ${fmtN(w.v)} pour les ${FORMATS[w.f].toLowerCase()}. Mise davantage sur ce format.`)}
+  else if(st.fmts.length===1&&P.length>=4)add(4,'info','Teste un autre format',`Tu ne publies que des ${FORMATS[st.fmts[0].f].toLowerCase()}. Un carrousel « à garder » (dates, chiffres clés) fait souvent grimper les enregistrements.`);
+  const days=bestDays(P).filter(d=>d.n>=2&&isFinite(d.v));
+  if(days.length>=2){const b=[...days].sort((a,c)=>c.v-a.v)[0],avg=mean(P.map(p=>p.v));
+    if(b.v>avg*1.3)add(6,'info',`Le ${DAYS_L[b.i]} te réussit`,`Tes publications du ${DAYS_L[b.i]} font ${fmtN(b.v)} vues en moyenne, soit ${pct((b.v/avg-1)*100,0)} de plus que ta moyenne (${b.n} publication${b.n>1?'s':''}). Garde ce jour pour tes meilleurs sujets.`)}
+  const sl=bestSlots(P);
+  if(sl.length>=2&&sl[0].v>sl[sl.length-1].v*1.3)add(5,'info',`Publie plutôt le ${sl[0].s}`,`Les publications du ${sl[0].s} font ${fmtN(sl[0].v)} vues en moyenne contre ${fmtN(sl[sl.length-1].v)} le ${sl[sl.length-1].s}.`);
+  if(st.perWeek<2&&S.period!==7)add(6,'warn','Publie plus régulièrement',`Tu es à ${st.perWeek.toLocaleString('fr-FR',{maximumFractionDigits:1})} publication par semaine. Viser 3 à 4 par semaine aide l'algorithme à te montrer aux non-abonnés.`);
+  else if(st.perWeek>=4)add(3,'ok','Bon rythme de publication',`${st.perWeek.toLocaleString('fr-FR',{maximumFractionDigits:1})} publications par semaine : continue, la régularité paie.`);
+  if(isFinite(st.comRate)&&st.comRate<0.3&&P.length>=3)add(6,'warn','Fais parler ton audience',`Seulement ${fmtN(st.comments)} commentaire${st.comments>1?'s':''} pour ${fmtN(st.reach)} comptes touchés. Termine chaque vidéo par une question à choix (« Team A ou team B ? ») et réponds à tous les commentaires dans la première heure.`);
+  if(isFinite(st.saveRate)&&st.saveRate>=1)add(4,'ok','Ton contenu se garde',`${pct(st.saveRate)} des comptes touchés enregistrent tes publications : c'est un très bon signal pour l'algorithme. Rappelle « enregistre pour plus tard » à l'écran.`);
+  else if(isFinite(st.saveRate)&&P.length>=3)add(4,'info','Donne une raison d\'enregistrer',`Taux d'enregistrement de ${pct(st.saveRate)}. Ajoute un récap final (dates, chiffres, liste) que l'on a envie de garder.`);
+  if(isFinite(st.shareRate)&&st.shareRate>=1.5)add(4,'ok','On partage tes vidéos',`${pct(st.shareRate)} de taux de partage : tes sujets font réagir. Invite à « envoyer à quelqu'un qui… » pour l'amplifier.`);
+  if(ok(st.wt)){const s=st.wt/1000;
+    if(s<5)add(7,'warn','Accroche les 3 premières secondes',`Les gens restent ${s.toLocaleString('fr-FR',{maximumFractionDigits:1})} s en moyenne sur tes Reels. Commence directement par la question ou le chiffre choc, sans introduction.`);
+    else add(3,'ok','Bonne rétention',`${s.toLocaleString('fr-FR',{maximumFractionDigits:1})} s de visionnage moyen par Reel : ton rythme retient l'attention.`)}
+  const tg=bestTags(P);
+  if(tg.length&&tg[0].lift>1.2)add(4,'info',`${tg[0].t} porte tes vidéos`,`Les publications avec ${tg[0].t} font ${fmtN(tg[0].v)} vues en moyenne (${tg[0].n} publications). Réutilise-le quand le sujet s'y prête.`);
+  const top=[...P].sort((a,b)=>b.v-a.v)[0];
+  if(top&&P.length>=3&&top.v>st.medV*2)add(5,'info','Refais un sujet comme ton top',`« ${title(top)} » a fait ${fmtN(top.v)} vues, plus du double de ta médiane. Une suite ou un sujet proche a de bonnes chances de marcher.`);
+  return out.sort((a,b)=>b.score-a.score);
+}
+
+/* ============================================================
+   CONNEXION À L'API INSTAGRAM
+   ============================================================ */
+async function api(path,token,params={}){
+  const u=new URL(path.startsWith('http')?path:API+path);
+  for(const[k,v]of Object.entries(params))u.searchParams.set(k,v);
+  u.searchParams.set('access_token',token);
+  const r=await fetch(u);const j=await r.json().catch(()=>({}));
+  if(!r.ok||j.error)throw new Error(j.error?.message||('Erreur '+r.status));
+  return j;
+}
+const fmtOf=m=>m.media_type==='CAROUSEL_ALBUM'?'carrousel':m.media_type==='IMAGE'?'photo':'reel';
+async function postInsights(m,token){
+  const reel=m.media_product_type==='REELS';
+  const sets=reel?['views,reach,likes,comments,shares,saved,ig_reels_avg_watch_time','reach,likes,comments,shares,saved']:['views,reach,likes,comments,shares,saved','reach,likes,comments,saved'];
+  for(const metric of sets){
+    try{const j=await api(`/${m.id}/insights`,token,{metric});const o={};for(const x of j.data)o[x.name]=x.values?.[0]?.value??x.total_value?.value??0;return o}catch(e){}
+  }
+  return {};
+}
+async function pool(items,n,fn){const out=[];let i=0;await Promise.all(Array.from({length:n},async()=>{while(i<items.length){const j=i++;out[j]=await fn(items[j])}}));return out}
+
+async function syncAccount(k){
+  const A=S.accounts[k];if(!A.token)return;
+  // Renouvelle la clé tous les 7 jours (elle expire après 60 jours sans renouvellement)
+  if(Date.now()-A.tokenAt>7*864e5){try{const j=await api('https://graph.instagram.com/refresh_access_token',A.token,{grant_type:'ig_refresh_token'});A.token=j.access_token;A.tokenAt=Date.now()}catch(e){}}
+  const me=await api('/me',A.token,{fields:'user_id,username,profile_picture_url,followers_count,follows_count,media_count'});
+  let media=[],next=null,page=0;
+  do{const j=next?await api(next,A.token):await api('/me/media',A.token,{fields:'id,caption,media_type,media_product_type,timestamp,permalink,thumbnail_url,media_url,like_count,comments_count',limit:50});
+    media=media.concat(j.data||[]);next=j.paging?.next?j.paging.next.replace(/[?&]access_token=[^&]*/,''):null;page++}while(next&&page<4);
+  media=media.filter(m=>m.media_product_type!=='STORY');
+  const ins=await pool(media,6,m=>postInsights(m,A.token));
+  const seen=new Set(A.seen||[]);
+  A.posts=media.map((m,i)=>{const x=ins[i];return {id:m.id,d:m.timestamp,hasTime:true,fmt:fmtOf(m),t:m.caption||'',u:m.permalink,thumb:m.thumbnail_url||(m.media_type==='IMAGE'?m.media_url:''),
+    v:x.views??0,r:x.reach??0,l:x.likes??m.like_count??0,c:x.comments??m.comments_count??0,s:x.shares??0,sv:x.saved??0,wt:x.ig_reels_avg_watch_time??null}});
+  A.fresh=A.live?A.posts.filter(p=>!seen.has(p.id)).map(p=>p.id):[];
+  A.seen=A.posts.map(p=>p.id);
+  try{const until=Math.floor(Date.now()/1000),since=until-29*86400;const j=await api('/me/insights',A.token,{metric:'reach',period:'day',since,until});A.reach=(j.data?.[0]?.values||[]).map(v=>({d:localDay(v.end_time),n:v.value}))}catch(e){}
+  A.profile={username:me.username,followers:me.followers_count,follows:me.follows_count,media:me.media_count,pic:me.profile_picture_url||''};
+  A.history=A.history.filter(h=>h.d!==today());A.history.push({d:today(),n:me.followers_count});
+  A.live=true;A.lastSync=Date.now();A.error='';
+  return A.fresh.length;
+}
+let syncing=false;
+async function syncAll(manual){
+  if(syncing)return;const keys=Object.keys(ACCOUNTS).filter(k=>S.accounts[k].token);
+  if(!keys.length){if(manual)toast('Connecte un compte dans Réglages pour le direct');return}
+  syncing=true;$('#refreshBtn').classList.add('spin');let news=0,errs=0;
+  for(const k of keys){try{news+=await syncAccount(k)||0}catch(e){errs++;S.accounts[k].error=e instanceof TypeError?'Connexion impossible (réseau ou aperçu Claude).':e.message}}
+  syncing=false;$('#refreshBtn').classList.remove('spin');save();render(true);
+  if(news)toast(news===1?'Nouvelle publication détectée':news+' nouvelles publications');else if(manual)toast(errs?'Mise à jour incomplète, voir Réglages':'Données à jour');
+}
+
+/* ============================================================
+   GRAPHIQUES
+   ============================================================ */
+const observers=[];
+function chart(el,draw){const f=()=>{const W=el.clientWidth,H=el.clientHeight;if(W)el.innerHTML=draw(W,H)};const ro=new ResizeObserver(f);ro.observe(el);observers.push(ro)}
+function lineSVG(pts,color,id,mini){return (W,H)=>{
+  if(pts.length<2)return mini?'':`<div class="empty" style="position:absolute;inset:0;display:grid;place-items:center">La courbe se construit à chaque actualisation : reviens demain.</div>`;
+  const L=mini?2:44,R=mini?4:12,T=mini?4:12,B=mini?4:26,xs=pts.map(p=>toDate(p.d).getTime()),ys=pts.map(p=>p.n);
+  let y0=Math.min(...ys),y1=Math.max(...ys);if(y0===y1){y0-=1;y1+=1}const py=(y1-y0)*.12;y0-=py;y1+=py;
+  const x0=xs[0],x1=xs[xs.length-1],X=x=>L+(x-x0)/((x1-x0)||1)*(W-L-R),Y=y=>T+(1-(y-y0)/(y1-y0))*(H-T-B);
+  const d=pts.map((p,i)=>(i?'L':'M')+X(xs[i]).toFixed(1)+','+Y(p.n).toFixed(1)).join('');
+  let g='';if(!mini){for(let i=0;i<=3;i++){const v=y0+(y1-y0)*i/3,y=Y(v);g+=`<line x1="${L}" x2="${W-R}" y1="${y}" y2="${y}" stroke="var(--line)"/><text x="${L-8}" y="${y+4}" text-anchor="end" font-size="11" fill="var(--mut)">${esc(fmtN(v))}</text>`}
+    for(const i of [0,pts.length-1])g+=`<text x="${X(xs[i])}" y="${H-6}" text-anchor="${i?'end':'start'}" font-size="11" fill="var(--mut)">${esc(fDate(pts[i].d))}</text>`}
+  return `<svg viewBox="0 0 ${W} ${H}"><defs><linearGradient id="g${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${color}" stop-opacity=".28"/><stop offset="1" stop-color="${color}" stop-opacity="0"/></linearGradient></defs>${g}<path d="${d}L${X(x1)},${H-B}L${X(x0)},${H-B}Z" fill="url(#g${id})"/><path d="${d}" fill="none" stroke="${color}" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/><circle cx="${X(x1)}" cy="${Y(ys[ys.length-1])}" r="4" fill="${color}" stroke="var(--card)" stroke-width="2"/></svg>`}}
+function barsSVG(posts,color){return (W,H)=>{
+  const P=[...posts].reverse().slice(-24);if(!P.length)return '';
+  const L=40,R=6,T=10,B=22,max=Math.max(...P.map(p=>p.v),1),m=median(P.map(p=>p.v)),bw=(W-L-R)/P.length,Y=v=>T+(1-v/max)*(H-T-B);
+  let g='';for(let i=0;i<=2;i++){const v=max*i/2;g+=`<line x1="${L}" x2="${W-R}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--line)"/><text x="${L-6}" y="${Y(v)+4}" text-anchor="end" font-size="11" fill="var(--mut)">${esc(fmtN(v))}</text>`}
+  g+=P.map((p,i)=>`<rect x="${(L+i*bw+bw*.15).toFixed(1)}" y="${Y(p.v).toFixed(1)}" width="${(bw*.7).toFixed(1)}" height="${(H-B-Y(p.v)).toFixed(1)}" rx="3" fill="${color}" opacity="${p.v>=m?1:.45}"/>`).join('');
+  g+=`<line x1="${L}" x2="${W-R}" y1="${Y(m)}" y2="${Y(m)}" stroke="var(--ink)" stroke-dasharray="4 4" opacity=".6"/><text x="${W-R}" y="${Y(m)<T+16?Y(m)+14:Y(m)-5}" text-anchor="end" font-size="11" fill="var(--ink)">médiane ${esc(fmtN(m))}</text>`;
+  g+=`<text x="${L}" y="${H-5}" font-size="11" fill="var(--mut)">${esc(fDate(P[0].d))}</text><text x="${W-R}" y="${H-5}" text-anchor="end" font-size="11" fill="var(--mut)">${esc(fDate(P[P.length-1].d))}</text>`;
+  return `<svg viewBox="0 0 ${W} ${H}">${g}</svg>`}}
+
+/* ============================================================
+   VUES
+   ============================================================ */
+const VIEWS={global:viewGlobal,actu:()=>viewAccount('actu'),histoire:()=>viewAccount('histoire'),reglages:viewSettings};
+let after=null;
+function render(keepScroll){
+  observers.splice(0).forEach(o=>o.disconnect());after=null;
+  const v=VIEWS[location.hash.slice(1)]?location.hash.slice(1):'global';
+  document.querySelectorAll('nav.tabs a').forEach(a=>a.dataset.v===v?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current'));
+  const sync=Math.max(...Object.values(S.accounts).map(a=>a.lastSync||0));
+  const syncTxt=sync?'Mis à jour '+ago(sync):'Instantané du 7 déc.';
+  const t=v==='global'?['Vue globale',syncTxt]:v==='reglages'?['Réglages','Comptes, mise à jour, affichage']:[ACCOUNTS[v].name,'@'+(S.accounts[v].profile.username||ACCOUNTS[v].handle)+' · '+syncTxt];
+  $('#title').innerHTML=esc(t[0])+`<small id="subtitle">${esc(t[1])}</small>`;
+  $('#period').style.display=v==='reglages'?'none':'';
+  document.querySelectorAll('#period .chip').forEach(c=>c.setAttribute('aria-pressed',+c.dataset.p===S.period));
+  $('#view').innerHTML=VIEWS[v]();if(after)after();
+  if(!keepScroll)window.scrollTo(0,0);
+}
+const liveBadge=A=>A.live?'<span class="badge live">● En direct</span>':'<span class="badge">Instantané</span>';
+const deltaHtml=st=>st.gain==null?'<span class="delta flat">Courbe en construction</span>':`<span class="delta ${st.gain>0?'up':st.gain<0?'down':'flat'}">${st.gain>0?'+':''}${nf.format(st.gain)}${st.gainPct!=null?' ('+(st.gain>=0?'+':'')+pct(st.gainPct)+')':''}</span>`;
+const notLive=()=>Object.keys(ACCOUNTS).some(k=>!S.accounts[k].token)?`<div class="banner"><span>Branche tes comptes en direct pour des chiffres toujours à jour.</span><a href="#reglages">Connecter</a></div>`:'';
+function tipHtml(t,withWho){const tc=t.tone==='ok'?'var(--ok)':t.tone==='warn'?'var(--warn)':'var(--h)';
+  return `<div class="tip" style="--tc:${tc};--wc:${ACCOUNTS[t.k].color}"><i></i><div>${withWho?`<div class="who">${esc(ACCOUNTS[t.k].name)}</div>`:''}<b>${esc(t.title)}</b><p>${esc(t.text)}</p></div></div>`}
+
+function viewGlobal(){
+  const st={actu:stats('actu'),histoire:stats('histoire')};
+  const cards=Object.keys(ACCOUNTS).map(k=>`<a class="acc" href="#${k}" style="--c:${ACCOUNTS[k].color}">
+    <div class="n">${esc(ACCOUNTS[k].name)}</div><div class="big">${esc(fmtN(st[k].followers))}</div>
+    <div style="font-size:12px;color:var(--mut)">abonnés</div>${deltaHtml(st[k])}
+    <div class="mini"><span><b>${esc(fmtN(st[k].views))}</b>vues</span><span><b>${esc(pct(st[k].eng))}</b>engag.</span><span><b>${st[k].posts.length}</b>publications</span><span><b>${esc(fmtN(st[k].avgV))}</b>vues/publi</span></div>
+    <div style="margin-top:10px">${liveBadge(st[k].A)}</div></a>`).join('');
+  const metrics=[['Vues totales','views',fmtN],['Vues moyennes par publication','avgV',fmtN],['Taux d\'engagement moyen','eng',pct],['Taux d\'enregistrement','saveRate',pct],['Taux de partage','shareRate',pct],['Publications par semaine','perWeek',n=>n.toLocaleString('fr-FR',{maximumFractionDigits:1})]];
+  const pairs=metrics.map(([lab,k,f])=>{const max=Math.max(st.actu[k]||0,st.histoire[k]||0)||1;
+    return `<div class="pair"><div class="lab">${esc(lab)}</div>${['actu','histoire'].map(x=>`<div class="row" style="--c:${ACCOUNTS[x].color}"><div class="track"><div class="fill" style="width:${(((st[x][k]||0)/max)*100).toFixed(1)}%"></div></div><span class="val">${esc(f(st[x][k]))}</span></div>`).join('')}</div>`}).join('');
+  const tips=[...advice('actu'),...advice('histoire')].sort((a,b)=>b.score-a.score).slice(0,4);
+  const latest=['actu','histoire'].flatMap(k=>S.accounts[k].posts.map(p=>({...p,k}))).sort((a,b)=>toDate(b.d)-toDate(a.d))[0];
+  return `${notLive()}<div class="duo">${cards}</div>
+  ${latest?lastCard(latest.k,latest,true):''}
+  <section class="card"><h2>Conseils du moment</h2><p class="sub">Calculés automatiquement à partir de tes chiffres</p>${tips.map(t=>tipHtml(t,true)).join('')||'<div class="empty">Pas encore assez de données.</div>'}</section>
+  <section class="card"><h2>Face à face</h2><p class="sub">${S.period?`${S.period} derniers jours`:'Depuis le début'} · ${st.actu.posts.length} contre ${st.histoire.posts.length} publications</p>
+    <div class="legend">${['actu','histoire'].map(k=>`<span><i class="dot" style="background:${ACCOUNTS[k].color}"></i>${esc(ACCOUNTS[k].name)}</span>`).join('')}</div>${pairs}</section>
+  <p class="note">Engagement = (likes + commentaires + partages + enregistrements) ÷ comptes touchés, moyenne par publication.</p>`;
+}
+
+function lastCard(k,p,withWho){
+  const others=S.accounts[k].posts.filter(x=>x.id!==p.id),m=median(others.slice(0,10).map(x=>x.v)),r=p.v/m;
+  const cls=!isFinite(r)?'flat':r>=1.1?'up':r<=0.9?'down':'flat';
+  const txt=!isFinite(r)?'Première publication':r>=1.1?`+${pct((r-1)*100,0)} vs ta médiane`:r<=0.9?`${pct((r-1)*100,0)} vs ta médiane`:'Dans ta moyenne';
+  const isNew=(S.accounts[k].fresh||[]).includes(p.id);
+  after=(o=>()=>{o&&o();document.querySelectorAll('[data-open]').forEach(b=>b.onclick=()=>openPost(b.dataset.k,b.dataset.open))})(after);
+  return `<section class="card" style="--c:${ACCOUNTS[k].color}"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px"><h2>Dernière publication</h2>${isNew?'<span class="badge new">Nouveau</span>':''}</div>
+    <button class="last" data-open="${esc(p.id)}" data-k="${k}" style="all:unset;display:grid;grid-template-columns:72px minmax(0,1fr);gap:12px;cursor:pointer;width:100%">
+      <div class="thumb">${esc((FORMATS[p.fmt]||'').slice(0,-1))}</div>
+      <div>${withWho?`<div style="font-size:12px;font-weight:700;color:${ACCOUNTS[k].color}">${esc(ACCOUNTS[k].name)}</div>`:''}<div class="t">${esc(title(p))}</div>
+      <div style="font-size:13px;color:var(--mut);margin-top:4px">${esc(ago(toDate(p.d).getTime()))} · ${esc(fmtN(p.v))} vues · ${esc(fmtN(inter(p)))} interactions</div>
+      <span class="vs ${cls}">${esc(txt)}</span></div></button></section>`;
+}
+
+let sortBy='v';
+function viewAccount(k){
+  const st=stats(k),A=st.A,c=ACCOUNTS[k].color,hex=ACCOUNTS[k].hex;
+  const fm=[...st.fmts].sort((a,b)=>b.v-a.v),maxV=Math.max(...fm.map(f=>f.v),1),bv=fm[0],be=[...fm].sort((a,b)=>b.e-a.e)[0];
+  const fmts=fm.length?fm.map(f=>`<div class="fmt"><div class="f">${esc(FORMATS[f.f]||f.f)}<small>${f.n} publication${f.n>1?'s':''}</small></div>
+    <div><div class="track"><div class="fill" style="width:${(f.v/maxV*100).toFixed(1)}%"></div></div><div style="font-size:12px;color:var(--mut);margin-top:3px">${esc(fmtN(f.v))} vues moy.${f===bv&&fm.length>1?'<span class="win">plus vu</span>':''}</div></div>
+    <div class="val" style="color:var(--ink);font-weight:700">${esc(pct(f.e))}${f===be&&fm.length>1?'<div class="win" style="margin:0">engage le plus</div>':''}</div></div>`).join('')+(fm.length===1?'<p class="note" style="margin:10px 0 0">Un seul format publié sur la période : publie un carrousel ou une photo pour comparer.</p>':''):'<div class="empty">Aucune publication sur cette période.</div>';
+  const days=bestDays(st.posts),dmax=Math.max(...days.map(d=>d.v||0),1),dbest=[...days].filter(d=>d.n).sort((a,b)=>b.v-a.v)[0];
+  const slots=bestSlots(st.posts);
+  const tags=bestTags(st.posts).slice(0,6);
+  const keyOf={v:p=>p.v,e:eng,s:p=>p.s,sv:p=>p.sv,c:p=>p.c};
+  const top=[...st.posts].sort((a,b)=>(keyOf[sortBy](b)||0)-(keyOf[sortBy](a)||0)).slice(0,5);
+  const show=p=>({v:[fmtN(p.v),'vues'],e:[pct(eng(p)),'engag.'],s:[fmtN(p.s),'partages'],sv:[fmtN(p.sv),'enreg.'],c:[fmtN(p.c),'comm.']})[sortBy];
+  const tips=advice(k);
+  after=()=>{
+    chart($('#fc'),lineSVG([...A.history].sort((a,b)=>a.d<b.d?-1:1),hex,'f'+k));
+    chart($('#bc'),barsSVG(st.posts,hex));
+    if($('#rc'))chart($('#rc'),lineSVG(A.reach,hex,'r'+k));
+    document.querySelectorAll('#sorts .chip').forEach(b=>b.onclick=()=>{sortBy=b.dataset.s;render(true)});
+    document.querySelectorAll('[data-open]').forEach(b=>b.onclick=()=>openPost(b.dataset.k,b.dataset.open));
+  };
+  const wt=ok(st.wt)?(st.wt/1000).toLocaleString('fr-FR',{maximumFractionDigits:1})+' s':'—';
+  return `${A.error?`<div class="banner"><span>${esc(A.error)}</span><a href="#reglages">Réglages</a></div>`:notLive()}
+  <section class="hero" style="--c:${c}"><div class="h"><span>Abonnés</span>${liveBadge(A)}</div>
+    <div class="big">${esc(fmtN(st.followers))}</div>${deltaHtml(st)}</section>
+  ${st.all[0]?lastCard(k,st.all[0]):''}
+  <section class="card"><h2>Conseils pour ce compte</h2><p class="sub">Mis à jour à chaque actualisation</p>${tips.slice(0,5).map(t=>tipHtml(t)).join('')}</section>
+  <div class="kpis">
+    <div class="kpi"><b>${esc(fmtN(st.views))}</b><span>Vues</span><em>${st.posts.length} publications</em></div>
+    <div class="kpi"><b>${esc(fmtN(st.reach))}</b><span>Comptes touchés</span><em>cumul des publications</em></div>
+    <div class="kpi"><b>${esc(pct(st.eng))}</b><span>Engagement moyen</span><em>par publication</em></div>
+    <div class="kpi"><b>${esc(fmtN(st.medV))}</b><span>Vues médianes</span><em>moyenne ${esc(fmtN(st.avgV))}</em></div>
+    <div class="kpi"><b>${esc(pct(st.saveRate))}</b><span>Taux d'enregistrement</span><em>${esc(fmtN(st.saves))} enregistrements</em></div>
+    <div class="kpi"><b>${esc(pct(st.shareRate))}</b><span>Taux de partage</span><em>${esc(fmtN(st.shares))} partages</em></div>
+    <div class="kpi"><b>${esc(pct(st.comRate,2))}</b><span>Taux de commentaires</span><em>${esc(fmtN(st.comments))} commentaires</em></div>
+    <div class="kpi"><b>${esc(wt)}</b><span>Visionnage moyen</span><em>${A.live?'par Reel':'disponible en direct'}</em></div>
+  </div>
+  <section class="card"><h2>Vues par publication</h2><p class="sub">De la plus ancienne à la plus récente · barres pleines = au-dessus de la médiane</p><div class="fig" id="bc"></div></section>
+  <section class="card"><h2>Abonnés</h2><p class="sub">Un point à chaque actualisation du jour</p><div class="fig" id="fc"></div></section>
+  ${A.reach?.length>1?`<section class="card"><h2>Portée quotidienne du compte</h2><p class="sub">Comptes touchés par jour, 30 derniers jours</p><div class="fig" id="rc"></div></section>`:''}
+  <section class="card" style="--c:${c}"><h2>Formats qui marchent</h2><p class="sub">Barre = vues moyennes · à droite = engagement</p>${fmts}</section>
+  <section class="card" style="--c:${c}"><h2>Meilleurs jours</h2><p class="sub">Vues moyennes selon le jour de publication${dbest?` · meilleur : ${DAYS_L[dbest.i]}`:''}</p>
+    <div class="slots">${days.map(d=>`<div class="${d===dbest?'best':''}"><span style="height:${d.n?Math.max(4,d.v/dmax*100):0}%"></span>${DAYS[d.i]}</div>`).join('')}</div>
+    ${slots.length?`<p class="sub" style="margin:10px 0 0">Par moment de la journée : ${slots.map(s=>`${s.s} ${fmtN(s.v)} vues (${s.n})`).join(' · ')}</p>`:`<p class="sub" style="margin:10px 0 0">Les heures de publication s'afficheront une fois le compte en direct.</p>`}</section>
+  <section class="card"><h2>Hashtags qui portent</h2><p class="sub">Vues moyennes des publications qui les utilisent (au moins 2)</p>
+    ${tags.length?`<div class="tags">${tags.map(t=>`<span class="tag">${esc(t.t)}<b>${esc(fmtN(t.v))}</b></span>`).join('')}</div>`:'<div class="empty">Pas encore de hashtag utilisé deux fois.</div>'}</section>
+  <section class="card" style="--c:${c}"><h2>Top publications</h2>
+    <div class="chips" id="sorts" style="margin:8px 0 6px">${[['v','Vues'],['e','Engagement'],['s','Partages'],['sv','Enregistrements'],['c','Commentaires']].map(([s,l])=>`<button class="chip" data-s="${s}" aria-pressed="${sortBy===s}">${l}</button>`).join('')}</div>
+    ${top.map((p,i)=>`<button class="post" data-open="${esc(p.id)}" data-k="${k}"><span class="rank">${i+1}</span><span><span class="t">${esc(title(p))}</span><span class="m">${esc((FORMATS[p.fmt]||'').slice(0,-1))} · ${esc(fDate(p.d))}</span></span><span class="v">${esc(show(p)[0])}<small>${show(p)[1]}</small></span></button>`).join('')||'<div class="empty">Rien à classer pour l\'instant.</div>'}</section>`;
+}
+
+function openPost(k,id){
+  const p=S.accounts[k].posts.find(x=>x.id===id);if(!p)return;
+  const m=median(S.accounts[k].posts.filter(x=>x.id!==id).map(x=>x.v));
+  $('#sheetBody').innerHTML=`<p class="sub" style="margin:0 0 4px">${esc((FORMATS[p.fmt]||'').slice(0,-1))} · ${esc(fDate(p.d))}${p.hasTime?' à '+pad(toDate(p.d).getHours())+' h '+pad(toDate(p.d).getMinutes()):''} · ${esc(ACCOUNTS[k].name)}</p>
+    <h2 style="font-size:20px;line-height:1.25;margin:0">${esc(title(p))}</h2>
+    <div class="grid3">
+      <div><b>${esc(fmtN(p.v))}</b><span>Vues</span></div><div><b>${esc(fmtN(p.r))}</b><span>Comptes touchés</span></div><div><b>${esc(pct(eng(p)))}</b><span>Engagement</span></div>
+      <div><b>${esc(fmtN(p.l))}</b><span>Likes</span></div><div><b>${esc(fmtN(p.c))}</b><span>Commentaires</span></div><div><b>${esc(fmtN(p.s))}</b><span>Partages</span></div>
+      <div><b>${esc(fmtN(p.sv))}</b><span>Enregistrements</span></div><div><b>${p.wt!=null?esc((p.wt/1000).toLocaleString('fr-FR',{maximumFractionDigits:1}))+' s':'—'}</b><span>Visionnage moy.</span></div><div><b>${isFinite(m)?esc(pct((p.v/m-1)*100,0)):'—'}</b><span>vs médiane</span></div>
+    </div>
+    <div class="actions">${/^https:\/\//.test(p.u||'')?`<a class="btn ghost" href="${esc(p.u)}" target="_blank" rel="noopener">Voir sur Instagram</a>`:''}<button class="btn" id="closeSheet">Fermer</button></div>`;
+  $('#closeSheet').onclick=closeSheet;
+  $('#sheet').classList.add('on');$('#sheetBg').classList.add('on');
+}
+const closeSheet=()=>{$('#sheet').classList.remove('on');$('#sheetBg').classList.remove('on')};
+
+function viewSettings(){
+  after=()=>{
+    document.querySelectorAll('[data-connect]').forEach(b=>b.onclick=()=>openConnect(b.dataset.connect));
+    document.querySelectorAll('[data-off]').forEach(b=>b.onclick=()=>{if(!b.dataset.ok){b.dataset.ok=1;b.textContent='Confirmer';return}const k=b.dataset.off;Object.assign(S.accounts[k],{token:'',live:false,error:''});save();render(true);toast('Compte déconnecté')});
+    $('#theme').onchange=e=>{S.theme=e.target.value;applyTheme();save()};
+    $('#every').onchange=e=>{S.refreshMin=+e.target.value;save();startAuto()};
+    $('#syncNow').onclick=()=>syncAll(true);
+    $('#copyBk').onclick=async()=>{const bk=JSON.stringify({accounts:Object.fromEntries(Object.entries(S.accounts).map(([k,a])=>[k,{history:a.history}]))});try{await navigator.clipboard.writeText(bk);toast('Historique copié')}catch(e){toast('Copie impossible ici')}};
+  };
+  return `<section class="card"><h2>Comptes Instagram</h2><p class="sub">Connectés en direct à l'API officielle d'Instagram</p>
+    ${Object.keys(ACCOUNTS).map(k=>{const A=S.accounts[k];return `<div class="conn" style="--c:${ACCOUNTS[k].color}"><div class="av" ${A.profile.pic?`style="background-image:url('${esc(A.profile.pic)}')"`:''}>${A.profile.pic?'':esc(ACCOUNTS[k].name[0])}</div>
+      <div><b>${esc(ACCOUNTS[k].name)}</b><span>${A.token?(A.error?'Erreur : '+esc(A.error):'Connecté · '+(A.lastSync?'mis à jour '+esc(ago(A.lastSync)):'en attente')):'Non connecté · instantané du 7 déc.'}</span>
+      <div class="actions" style="margin-top:8px">${A.token?`<button class="btn ghost" data-connect="${k}">Changer la clé</button><button class="btn danger" data-off="${k}">Déconnecter</button>`:`<button class="btn" data-connect="${k}">Connecter</button>`}</div></div></div>`}).join('')}
+  </section>
+  <section class="card"><h2>Mise à jour</h2>
+    <div class="set"><span>Actualiser automatiquement</span><select id="every">${[[2,'2 min'],[5,'5 min'],[15,'15 min'],[0,'Jamais']].map(([v,l])=>`<option value="${v}" ${S.refreshMin===v?'selected':''}>${l}</option>`).join('')}</select></div>
+    <div class="set"><span>Thème</span><select id="theme">${[['auto','Automatique'],['dark','Sombre'],['light','Clair']].map(([v,l])=>`<option value="${v}" ${S.theme===v?'selected':''}>${l}</option>`).join('')}</select></div>
+    <div class="actions"><button class="btn" id="syncNow">Actualiser maintenant</button></div>
+    <p class="note" style="margin:12px 0 0">L'appli se met aussi à jour à chaque ouverture, et quand tu tires l'écran vers le bas.</p>
+  </section>
+  <details class="card"><summary>Comment obtenir la clé d'un compte</summary>
+    <ol class="steps"><li>Ouvre <a href="https://developers.facebook.com/apps/" target="_blank" rel="noopener">developers.facebook.com/apps</a> et choisis ton app « Insta Stats ».</li>
+    <li>Menu <b>Instagram</b> › <b>Configuration de l'API avec Instagram Login</b>.</li>
+    <li>À côté du compte, touche <b>Générer un jeton</b>, connecte-toi à Instagram, puis copie la clé.</li>
+    <li>Reviens ici, touche <b>Connecter</b> sur le bon compte et colle la clé.</li></ol>
+    <p class="sub">La clé reste uniquement sur ce téléphone. L'appli la renouvelle seule chaque semaine.</p></details>
+  <details class="card"><summary>Avancé</summary>
+    <p class="sub">L'historique des abonnés est construit par l'appli et stocké sur ce téléphone. Copie-le pour le garder de côté.</p>
+    <div class="actions"><button class="btn ghost" id="copyBk">Copier l'historique</button></div>
+    <p class="sub" style="margin-top:12px">Version ${APP_VERSION}</p></details>`;
+}
+
+function openConnect(k){
+  $('#sheetBody').innerHTML=`<h2 style="margin:0 0 4px">Connecter ${esc(ACCOUNTS[k].name)}</h2><p class="sub">Colle la clé d'accès générée sur Meta for Developers pour @${esc(ACCOUNTS[k].handle)}.</p>
+    <form id="cf"><label>Clé d'accès<textarea id="tok" required autocomplete="off" spellcheck="false" placeholder="IGAA…"></textarea></label>
+    <p class="sub" id="cmsg"></p><div class="actions"><button class="btn" id="cgo">Vérifier et connecter</button><button type="button" class="btn ghost" id="ccancel">Annuler</button></div></form>`;
+  $('#ccancel').onclick=closeSheet;
+  $('#cf').onsubmit=async e=>{e.preventDefault();const tok=$('#tok').value.trim().replace(/\s+/g,'');$('#cgo').textContent='Vérification…';
+    try{const me=await api('/me',tok,{fields:'username'});const A=S.accounts[k];
+      const prev={...A};Object.assign(A,{token:tok,tokenAt:Date.now(),error:''});
+      if(me.username!==ACCOUNTS[k].handle)toast('Attention : cette clé est celle de @'+me.username);
+      await syncAccount(k);save();closeSheet();render();toast('@'+me.username+' est connecté en direct')}
+    catch(err){$('#cgo').textContent='Vérifier et connecter';$('#cmsg').textContent=err instanceof TypeError?"Impossible de joindre Instagram. Dans l'aperçu Claude, la connexion directe est bloquée : elle fonctionne dans l'appli installée sur ton téléphone.":'Clé refusée : '+err.message}};
+  $('#sheet').classList.add('on');$('#sheetBg').classList.add('on');
+}
+
+/* ============================================================
+   THÈME, ACTUALISATION AUTO, DÉMARRAGE
+   ============================================================ */
+function applyTheme(){if(S.theme==='auto')document.documentElement.removeAttribute('data-theme');else document.documentElement.dataset.theme=S.theme}
+if(!document.documentElement.dataset.theme||S.theme!=='auto')applyTheme();
+let timer;
+function startAuto(){clearInterval(timer);if(S.refreshMin)timer=setInterval(()=>{if(document.visibilityState==='visible')syncAll(false)},S.refreshMin*6e4)}
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){const last=Math.max(...Object.values(S.accounts).map(a=>a.lastSync||0));if(Date.now()-last>6e4)syncAll(false)}});
+// Tirer pour actualiser
+let y0=null;const ptr=$('#ptr');
+addEventListener('touchstart',e=>{y0=scrollY<=0?e.touches[0].clientY:null},{passive:true});
+addEventListener('touchmove',e=>{if(y0==null)return;const d=e.touches[0].clientY-y0;ptr.style.height=Math.min(Math.max(d-20,0),44)+'px'},{passive:true});
+addEventListener('touchend',()=>{if(y0!=null&&parseInt(ptr.style.height)>=40)syncAll(true);ptr.style.height='0';y0=null});
+$('#refreshBtn').onclick=()=>syncAll(true);
+document.querySelectorAll('#period .chip').forEach(c=>c.onclick=()=>{S.period=+c.dataset.p;save();render(true)});
+$('#sheetBg').onclick=closeSheet;
+document.addEventListener('keydown',e=>{if(e.key==='Escape')closeSheet()});
+addEventListener('hashchange',()=>render());
+setInterval(()=>{const s=$('#subtitle'),sync=Math.max(...Object.values(S.accounts).map(a=>a.lastSync||0));if(s&&sync)s.textContent=s.textContent.replace(/Mis à jour .*/,'Mis à jour '+ago(sync))},30000);
+if('serviceWorker' in navigator&&location.protocol==='https:'&&!location.hostname.endsWith('claude.ai')){navigator.serviceWorker.register('sw.js').catch(()=>{})}
+render();startAuto();syncAll(false);
+}
+</script>
+</body>
+</html>
