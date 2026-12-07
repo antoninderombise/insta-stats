@@ -187,7 +187,7 @@ nav.tabs a[aria-current=page] i{background:var(--c,var(--ink))}
 /* ============================================================
    CONFIGURATION — noms, couleurs, réglages de l'appli
    ============================================================ */
-const APP_VERSION = '2.0.0';
+const APP_VERSION = '2.1.0';
 const STORE_KEY = 'insta-dashboard.v2';
 const API = 'https://graph.instagram.com/v22.0';
 const ACCOUNTS = {
@@ -438,7 +438,7 @@ function viewGlobal(){
     return `<div class="pair"><div class="lab">${esc(lab)}</div>${['actu','histoire'].map(x=>`<div class="row" style="--c:${ACCOUNTS[x].color}"><div class="track"><div class="fill" style="width:${(((st[x][k]||0)/max)*100).toFixed(1)}%"></div></div><span class="val">${esc(f(st[x][k]))}</span></div>`).join('')}</div>`}).join('');
   const tips=[...advice('actu'),...advice('histoire')].sort((a,b)=>b.score-a.score).slice(0,4);
   const latest=['actu','histoire'].flatMap(k=>S.accounts[k].posts.map(p=>({...p,k}))).sort((a,b)=>toDate(b.d)-toDate(a.d))[0];
-  return `${notLive()}<div class="duo">${cards}</div>
+  return `${installBanner()}${notLive()}<div class="duo">${cards}</div>
   ${latest?lastCard(latest.k,latest,true):''}
   <section class="card"><h2>Conseils du moment</h2><p class="sub">Calculés automatiquement à partir de tes chiffres</p>${tips.map(t=>tipHtml(t,true)).join('')||'<div class="empty">Pas encore assez de données.</div>'}</section>
   <section class="card"><h2>Face à face</h2><p class="sub">${S.period?`${S.period} derniers jours`:'Depuis le début'} · ${st.actu.posts.length} contre ${st.histoire.posts.length} publications</p>
@@ -541,6 +541,7 @@ function viewSettings(){
       <div><b>${esc(ACCOUNTS[k].name)}</b><span>${A.token?(A.error?'Erreur : '+esc(A.error):'Connecté · '+(A.lastSync?'mis à jour '+esc(ago(A.lastSync)):'en attente')):'Non connecté · instantané du 7 déc.'}</span>
       <div class="actions" style="margin-top:8px">${A.token?`<button class="btn ghost" data-connect="${k}">Changer la clé</button><button class="btn danger" data-off="${k}">Déconnecter</button>`:`<button class="btn" data-connect="${k}">Connecter</button>`}</div></div></div>`}).join('')}
   </section>
+  ${installCard()}
   <section class="card"><h2>Mise à jour</h2>
     <div class="set"><span>Actualiser automatiquement</span><select id="every">${[[2,'2 min'],[5,'5 min'],[15,'15 min'],[0,'Jamais']].map(([v,l])=>`<option value="${v}" ${S.refreshMin===v?'selected':''}>${l}</option>`).join('')}</select></div>
     <div class="set"><span>Thème</span><select id="theme">${[['auto','Automatique'],['dark','Sombre'],['light','Clair']].map(([v,l])=>`<option value="${v}" ${S.theme===v?'selected':''}>${l}</option>`).join('')}</select></div>
@@ -572,6 +573,23 @@ function openConnect(k){
     catch(err){$('#cgo').textContent='Vérifier et connecter';$('#cmsg').textContent=err instanceof TypeError?"Impossible de joindre Instagram. Dans l'aperçu Claude, la connexion directe est bloquée : elle fonctionne dans l'appli installée sur ton téléphone.":'Clé refusée : '+err.message}};
   $('#sheet').classList.add('on');$('#sheetBg').classList.add('on');
 }
+
+/* ============================================================
+   INSTALLATION SUR L'APPAREIL (PC, Android ; iPhone via Safari)
+   ============================================================ */
+let installEvt=null;
+const standalone=()=>matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;
+addEventListener('beforeinstallprompt',e=>{e.preventDefault();installEvt=e;render(true)});
+addEventListener('appinstalled',()=>{installEvt=null;toast('Appli installée');render(true)});
+async function doInstall(){if(!installEvt)return;installEvt.prompt();const r=await installEvt.userChoice;installEvt=null;if(r.outcome!=='accepted')toast('Installation annulée');render(true)}
+const installBanner=()=>installEvt&&!standalone()?`<div class="banner" style="background:color-mix(in srgb,var(--h) 16%,transparent)"><span>Installe l'appli sur cet appareil pour l'ouvrir comme une vraie application.</span><a href="#" id="instB" role="button">Installer</a></div>`:'';
+function installCard(){
+  if(standalone())return '';
+  const ios=/iphone|ipad/i.test(navigator.userAgent);
+  return `<section class="card"><h2>Installer l'appli</h2>${installEvt?`<p class="sub">Ajoute l'appli à cet appareil : elle s'ouvrira dans sa propre fenêtre, sans barre de navigateur.</p><div class="actions"><button class="btn" id="instS">Installer l'appli</button></div>`:
+  `<p class="sub">${ios?'Dans Safari : bouton Partager, puis « Sur l\'écran d\'accueil ».':'Dans Chrome ou Edge : menu ⋮, puis « Installer l\'application » (ou l\'icône d\'installation dans la barre d\'adresse).'}</p>`}</section>`;
+}
+document.addEventListener('click',e=>{if(e.target.closest('#instB,#instS')){e.preventDefault();doInstall()}});
 
 /* ============================================================
    THÈME, ACTUALISATION AUTO, DÉMARRAGE
