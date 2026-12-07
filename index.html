@@ -187,7 +187,7 @@ nav.tabs a[aria-current=page] i{background:var(--c,var(--ink))}
 /* ============================================================
    CONFIGURATION — noms, couleurs, réglages de l'appli
    ============================================================ */
-const APP_VERSION = '2.1.0';
+const APP_VERSION = '2.1.1';
 const STORE_KEY = 'insta-dashboard.v2';
 const API = 'https://graph.instagram.com/v22.0';
 const ACCOUNTS = {
@@ -549,11 +549,11 @@ function viewSettings(){
     <p class="note" style="margin:12px 0 0">L'appli se met aussi à jour à chaque ouverture, et quand tu tires l'écran vers le bas.</p>
   </section>
   <details class="card"><summary>Comment obtenir la clé d'un compte</summary>
-    <ol class="steps"><li>Ouvre <a href="https://developers.facebook.com/apps/" target="_blank" rel="noopener">developers.facebook.com/apps</a> et choisis ton app « Insta Stats ».</li>
-    <li>Menu <b>Instagram</b> › <b>Configuration de l'API avec Instagram Login</b>.</li>
-    <li>À côté du compte, touche <b>Générer un jeton</b>, connecte-toi à Instagram, puis copie la clé.</li>
-    <li>Reviens ici, touche <b>Connecter</b> sur le bon compte et colle la clé.</li></ol>
-    <p class="sub">La clé reste uniquement sur ce téléphone. L'appli la renouvelle seule chaque semaine.</p></details>
+    <ol class="steps"><li>Ouvre <a href="https://developers.facebook.com/apps/30083096721377775/use_cases/customize/?use_case_enum=INSTAGRAM_BUSINESS&amp;product_route=instagram-business&amp;selected_tab=Unified-Login-API-Setup" target="_blank" rel="noopener">la page Instagram de ton app « Mon Tableau de Bord »</a>.</li>
+    <li>Déplie l'étape <b>2. Générez des tokens d'accès</b>.</li>
+    <li>À côté du compte, clique sur <b>Générer un token</b>, puis copie la clé.</li>
+    <li>Reviens ici, clique sur <b>Connecter</b> sur le bon compte et colle la clé.</li></ol>
+    <p class="sub">La clé reste uniquement sur cet appareil. L'appli la renouvelle seule chaque semaine.</p></details>
   <details class="card"><summary>Avancé</summary>
     <p class="sub">L'historique des abonnés est construit par l'appli et stocké sur ce téléphone. Copie-le pour le garder de côté.</p>
     <div class="actions"><button class="btn ghost" id="copyBk">Copier l'historique</button></div>
