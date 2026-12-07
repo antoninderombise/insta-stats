@@ -187,7 +187,7 @@ nav.tabs a[aria-current=page] i{background:var(--c,var(--ink))}
 /* ============================================================
    CONFIGURATION — noms, couleurs, réglages de l'appli
    ============================================================ */
-const APP_VERSION = '2.2.0';
+const APP_VERSION = '2.2.1';
 const STORE_KEY = 'insta-dashboard.v2';
 const HOSTS = {ig:'https://graph.instagram.com/v22.0', fb:'https://graph.facebook.com/v22.0'};
 const ACCOUNTS = {
@@ -353,10 +353,11 @@ const fmtOf=m=>m.media_type==='CAROUSEL_ALBUM'?'carrousel':m.media_type==='IMAGE
 async function postInsights(m,token,host){
   const reel=m.media_product_type==='REELS';
   const sets=reel?['views,reach,likes,comments,shares,saved,ig_reels_avg_watch_time','reach,likes,comments,shares,saved']:['views,reach,likes,comments,shares,saved','reach,likes,comments,saved'];
+  let err='';
   for(const metric of sets){
-    try{const j=await api(`/${m.id}/insights`,token,{metric},host);const o={};for(const x of j.data)o[x.name]=x.values?.[0]?.value??x.total_value?.value??0;return o}catch(e){}
+    try{const j=await api(`/${m.id}/insights`,token,{metric},host);const o={};for(const x of j.data)o[x.name]=x.values?.[0]?.value??x.total_value?.value??0;return o}catch(e){err=e.message}
   }
-  return {};
+  return {_err:err};
 }
 async function pool(items,n,fn){const out=[];let i=0;await Promise.all(Array.from({length:n},async()=>{while(i<items.length){const j=i++;out[j]=await fn(items[j])}}));return out}
 
@@ -371,6 +372,8 @@ async function syncAccount(k){
     media=media.concat(j.data||[]);next=j.paging?.next?j.paging.next.replace(/[?&]access_token=[^&]*/,''):null;page++}while(next&&page<4);
   media=media.filter(m=>m.media_product_type!=='STORY');
   const ins=await pool(media,6,m=>postInsights(m,A.token,H));
+  const fails=ins.filter(x=>x._err);
+  A.insErr=media.length&&fails.length===media.length?fails[0]._err:'';
   const seen=new Set(A.seen||[]);
   A.posts=media.map((m,i)=>{const x=ins[i];return {id:m.id,d:m.timestamp,hasTime:true,fmt:fmtOf(m),t:m.caption||'',u:m.permalink,thumb:m.thumbnail_url||(m.media_type==='IMAGE'?m.media_url:''),
     v:x.views??0,r:x.reach??0,l:x.likes??m.like_count??0,c:x.comments??m.comments_count??0,s:x.shares??0,sv:x.saved??0,wt:x.ig_reels_avg_watch_time??null}});
@@ -495,7 +498,7 @@ function viewAccount(k){
     document.querySelectorAll('[data-open]').forEach(b=>b.onclick=()=>openPost(b.dataset.k,b.dataset.open));
   };
   const wt=ok(st.wt)?(st.wt/1000).toLocaleString('fr-FR',{maximumFractionDigits:1})+' s':'—';
-  return `${A.error?`<div class="banner"><span>${esc(A.error)}</span><a href="#reglages">Réglages</a></div>`:notLive()}
+  return `${A.error?`<div class="banner"><span>${esc(A.error)}</span><a href="#reglages">Réglages</a></div>`:A.insErr?`<div class="banner"><span>Instagram refuse l'accès aux statistiques (vues, portée, partages) avec cette clé : génère une nouvelle clé sur Meta et reconnecte le compte. Détail : ${esc(A.insErr)}</span><a href="#reglages">Réglages</a></div>`:notLive()}
   <section class="hero" style="--c:${c}"><div class="h"><span>Abonnés</span>${liveBadge(A)}</div>
     <div class="big">${esc(fmtN(st.followers))}</div>${deltaHtml(st)}</section>
   ${st.all[0]?lastCard(k,st.all[0]):''}
