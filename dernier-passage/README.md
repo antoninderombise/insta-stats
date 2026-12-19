@@ -3,7 +3,7 @@
 Jeu 3D de survie et d'infiltration à la 3e personne, dans une ville abandonnée que la nature a reprise.
 Rendu HD en temps réel avec Three.js (WebGL2). Tout est procédural : textures, modèles, animations et sons. Aucun asset externe.
 
-> État : **Phases 1 à 4 terminées**. La partie se joue du début à la fin : trois zones, des objectifs, des points de passage, un siège final, l'extraction et l'écran de victoire.
+> État : **Phases 1 à 5 terminées**. La partie se joue du début à la fin : trois zones, des objectifs, des points de passage, un siège final, l'extraction et l'écran de victoire. Le décor est envahi par une végétation dense (herbes peintes, fougères, buissons, lianes, grands arbres) dans une ambiance de forêt verte et brumeuse.
 > Reste la Phase 5 : polish, performances et tests.
 
 ### Déroulement d'une partie

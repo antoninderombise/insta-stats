@@ -649,6 +649,15 @@ export class CombatSystem {
           -1,
         );
       }
+      // Cœur jaune vif, plus court, et braises projetées
+      if (Math.random() < dt * 60 * life) {
+        const a = Math.random() * Math.PI * 2;
+        const d = Math.sqrt(Math.random()) * r * 0.6;
+        this.additive.emit(f.pos.x + Math.cos(a) * d, f.pos.y, f.pos.z + Math.sin(a) * d, 0, 0.9 + Math.random(), 0, 0.3 + Math.random() * 0.25, 0.2, 1, 0.85, 0.45, -1);
+      }
+      if (Math.random() < dt * 18 * life) {
+        this.additive.emit(f.pos.x + (Math.random() - 0.5) * r, f.pos.y + 0.3, f.pos.z + (Math.random() - 0.5) * r, (Math.random() - 0.5) * 1.5, 2.5 + Math.random() * 2.5, (Math.random() - 0.5) * 1.5, 1.1 + Math.random() * 0.6, 0.06, 1, 0.55, 0.15, 0.4);
+      }
       if (Math.random() < dt * 14) {
         this.smoke.emit(f.pos.x + (Math.random() - 0.5) * r, f.pos.y + 1, f.pos.z + (Math.random() - 0.5) * r, 0.2, 1.2, 0.1, 2.5, 0.9, 0.12, 0.11, 0.1, -0.3);
       }

@@ -138,6 +138,7 @@ export class Enemy {
   state = AIState.Patrol;
   /** Hors de portée du joueur : IA et rendu suspendus. */
   asleep = false;
+  shadowOn = true;
   health: number;
   suspicion = 0;
   readonly lastKnown = new THREE.Vector3();
@@ -732,8 +733,16 @@ export class EnemyManager {
     for (const e of this.enemies) {
       const dx = e.position.x - pp.x;
       const dz = e.position.z - pp.z;
-      const asleep = dx * dx + dz * dz > (e.aware ? 90 * 90 : 58 * 58);
+      const asleep = dx * dx + dz * dz > (e.aware ? 90 * 90 : 48 * 48);
       e.rig.root.visible = !asleep;
+      // Ombres portées uniquement pour les ennemis proches (coût de la passe d'ombre).
+      const shadow = dx * dx + dz * dz < 24 * 24;
+      if (shadow !== e.shadowOn) {
+        e.shadowOn = shadow;
+        e.rig.root.traverse((o) => {
+          if ((o as THREE.Mesh).isMesh) o.castShadow = shadow;
+        });
+      }
       e.asleep = asleep;
       if (!asleep) e.update(dt, this.ctx);
     }

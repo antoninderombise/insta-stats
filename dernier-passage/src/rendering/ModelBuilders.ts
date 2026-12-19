@@ -1086,6 +1086,17 @@ export function addWind(mat: THREE.Material, amount: number, heightRef: number):
     shader.fragmentShader = shader.fragmentShader.replace(
       '#include <normal_fragment_begin>',
       THREE.ShaderChunk.normal_fragment_begin.replace('normal *= faceDirection;', ''),
+    ).replace(
+      '#include <clipping_planes_fragment>',
+      `#include <clipping_planes_fragment>
+      {
+        // Fondu tramé du feuillage trop proche de la caméra (ne masque plus le personnage).
+        float camD = length(vViewPosition);
+        if (camD < 1.8) {
+          float dith = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453);
+          if (dith > (camD - 0.8)) discard;
+        }
+      }`,
     );
   };
   mat.customProgramCacheKey = () => 'wind' + amount + '_' + heightRef;
