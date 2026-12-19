@@ -1300,7 +1300,7 @@ export function buildTreeTrunk(tex: TextureFactory, seed: number, height = 7): {
   const g = new THREE.Group();
   const barkMat = cachedMat('bark', () => tex.material('bark', { normalScale: 1.5 }));
   const leafPoints: THREE.Vector3[] = [];
-  const radius = 0.22 + rnd() * 0.08;
+  const radius = (0.22 + rnd() * 0.08) * Math.max(1, height / 7.5);
   // Tronc légèrement penché, construit en segments.
   const trunkGeo = new THREE.CylinderGeometry(radius * 0.55, radius, height * 0.62, 12, 4);
   trunkGeo.translate(0, height * 0.31, 0);

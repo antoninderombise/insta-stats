@@ -59,7 +59,8 @@ async function boot(): Promise<void> {
 
   await ui.progress(0.66, 'Construction de l’avenue, du parking et de l’hôpital…');
   const physics = new Physics();
-  const level = new LevelBuilder(engine.scene, physics, tex, env, settings.preset.vegetationDensity).buildWorld();
+  const levelBuilder = new LevelBuilder(engine.scene, physics, tex, env, settings.preset.vegetationDensity);
+  const level = levelBuilder.buildWorld();
 
   await ui.progress(0.8, 'Personnages et infectés…');
   const mats = createCharacterMaterials(tex);

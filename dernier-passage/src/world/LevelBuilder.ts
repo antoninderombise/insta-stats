@@ -253,6 +253,7 @@ export class LevelBuilder {
   private readonly root = new THREE.Group();
   private readonly loot: LootSpawn[] = [];
   private readonly totals = { drawCalls: 0, grass: 0 };
+  treeCount = 0;
 
   constructor(
     private readonly scene: THREE.Scene,
@@ -1318,6 +1319,19 @@ export class LevelBuilder {
     const probe = new THREE.Vector3();
     const noise = (x: number, z: number) =>
       (Math.sin(x * 0.21 + Math.sin(z * 0.13) * 2.1) + Math.sin(z * 0.17 + x * 0.07) + Math.sin((x + z) * 0.53) * 0.5) / 2.5;
+    // Arbres : là où le bruit est dense, avec dégagement, hors de l'axe de circulation.
+    if (amount >= 0.8) {
+      const nt = Math.round((maxX - minX) * (maxZ - minZ) * 0.014);
+      for (let i = 0; i < nt; i++) {
+        const x = minX + 1.5 + rnd() * (maxX - minX - 3);
+        const z = minZ + 1.5 + rnd() * (maxZ - minZ - 3);
+        if (Math.abs(x) < 2.8 || x > 21 || noise(x, z) < -0.25) continue;
+        probe.set(x, 0, z);
+        if (P.resolveCylinder(probe, 0.9, 4) || P.groundHeight(x, z, 0.5) > 0.2) continue;
+        this.addTree(x, z, 8 + rnd() * 6);
+        this.treeCount++;
+      }
+    }
     const n = Math.round((maxX - minX) * (maxZ - minZ) * 2.2 * amount * this.density);
     for (let i = 0; i < n; i++) {
       const x = minX + rnd() * (maxX - minX);
