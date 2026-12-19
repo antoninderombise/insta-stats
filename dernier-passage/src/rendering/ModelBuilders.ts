@@ -1371,3 +1371,341 @@ export function buildBarrier(tex: TextureFactory): PropResult {
   mesh(geo, cachedMat('barrier', () => tex.material('concrete', { color: 0xd8d2c6 })), g);
   return { group: g, half: new THREE.Vector3(1.22, 0.42, 0.32) };
 }
+
+// ===========================================================================
+// Accessoires des zones 2 et 3 (parking, cour de l'hôpital, extraction)
+// ===========================================================================
+
+function wheelSet(g: THREE.Group, xs: number[], zHalf: number, r: number, y = r): void {
+  for (const x of xs) {
+    for (const s of [-1, 1]) {
+      const tyre = mesh(new THREE.CylinderGeometry(r, r, 0.26, 20), rubberMat(), g);
+      tyre.rotation.x = Math.PI / 2;
+      tyre.position.set(x, y, s * zHalf);
+      const hub = mesh(new THREE.CylinderGeometry(r * 0.55, r * 0.55, 0.28, 14), chromeMat(), g);
+      hub.rotation.x = Math.PI / 2;
+      hub.position.copy(tyre.position);
+    }
+  }
+}
+
+/** Ambulance abandonnée (fourgon blanc sale, bande orange, gyrophares éteints). */
+export function buildVan(tex: TextureFactory, seed = 1): PropResult {
+  const rnd = mulberry32(seed);
+  const g = new THREE.Group();
+  const L = 5.6;
+  const W = 2.1;
+  const paint = cachedMat('vanPaint', () => tex.rustMaterial(0xd9d4c6, 0.25));
+  const stripe = cachedMat('vanStripe', () => tex.rustMaterial(0xc4602a, 0.3));
+  // Caisse arrière (haute) + cabine (plus basse, capot incliné)
+  const box = mesh(applyBoxUV(new RoundedBoxGeometry(3.6, 2.15, W, 3, 0.08), 1.5), paint, g);
+  box.position.set(-0.95, 1.5, 0);
+  const cab = new THREE.Shape();
+  cab.moveTo(0.85, 0.45);
+  cab.lineTo(0.85, 2.3);
+  cab.lineTo(1.55, 2.25);
+  cab.lineTo(2.35, 1.35);
+  cab.lineTo(2.8, 1.25);
+  cab.lineTo(2.8, 0.45);
+  cab.lineTo(0.85, 0.45);
+  const cabGeo = new THREE.ExtrudeGeometry(cab, { depth: W - 0.04, bevelEnabled: true, bevelSize: 0.05, bevelThickness: 0.05, bevelSegments: 2 });
+  cabGeo.translate(0, 0, -(W - 0.04) / 2);
+  applyBoxUV(cabGeo, 1.5);
+  mesh(cabGeo, paint, g);
+  // Pare-brise et vitres latérales
+  const ws = mesh(new THREE.PlaneGeometry(1.2, W - 0.3), glassMat(), g, false);
+  ws.position.set(1.97, 1.8, 0);
+  ws.rotation.set(0, Math.PI / 2, 0);
+  ws.rotateX(-0.85);
+  ws.rotation.set(0, Math.PI / 2, -0.83);
+  for (const s of [-1, 1]) {
+    const side = mesh(new THREE.PlaneGeometry(0.8, 0.6), glassMat(), g, false);
+    side.position.set(1.35, 1.85, s * (W / 2 + 0.06));
+    side.rotation.y = s > 0 ? 0 : Math.PI;
+    const band = mesh(new THREE.BoxGeometry(L - 0.1, 0.22, 0.02), stripe, g, false);
+    band.position.set(-0.05, 1.05, s * (W / 2 + 0.065));
+  }
+  // Gyrophares (éteints) et pare-chocs
+  const beacon = cachedMat('beacon', () => new THREE.MeshStandardMaterial({ color: 0x7a2a1a, roughness: 0.2, transparent: true, opacity: 0.8 }));
+  for (const s of [-1, 1]) {
+    const b = mesh(new RoundedBoxGeometry(0.3, 0.16, 0.3, 2, 0.05), beacon, g);
+    b.position.set(0.6, 2.65, s * 0.7);
+  }
+  const bumper = mesh(new RoundedBoxGeometry(0.2, 0.25, W, 2, 0.06), chromeMat(), g);
+  bumper.position.set(2.85, 0.55, 0);
+  wheelSet(g, [1.9, -1.9], W / 2 - 0.08, 0.42);
+  // Portes arrière entrouvertes
+  const door = mesh(new THREE.BoxGeometry(0.06, 1.9, W / 2 - 0.05), paint, g);
+  door.position.set(-2.8, 1.45, -W / 4 - 0.4);
+  door.rotation.y = 0.8 + rnd() * 0.5;
+  g.rotation.z = (rnd() - 0.5) * 0.03;
+  return { group: g, half: new THREE.Vector3(L / 2, 1.3, W / 2 + 0.05) };
+}
+
+/** Tente militaire de triage (toile kaki sur armature), fermée. */
+export function buildTent(tex: TextureFactory, w = 5, d = 4): PropResult {
+  const g = new THREE.Group();
+  const canvas = cachedMat('tentCanvas', () => tex.material('fabric', { color: 0x6f6a4a, side: THREE.DoubleSide, normalScale: 1.4 }));
+  const shape = new THREE.Shape();
+  shape.moveTo(-d / 2, 0);
+  shape.lineTo(-d / 2, 1.6);
+  shape.lineTo(0, 2.75);
+  shape.lineTo(d / 2, 1.6);
+  shape.lineTo(d / 2, 0);
+  shape.lineTo(-d / 2, 0);
+  const geo = new THREE.ExtrudeGeometry(shape, { depth: w, bevelEnabled: false });
+  geo.translate(0, 0, -w / 2);
+  geo.rotateY(Math.PI / 2);
+  applyBoxUV(geo, 2);
+  mesh(geo, canvas, g);
+  // Rabats et tendeurs
+  const flap = mesh(new THREE.PlaneGeometry(1.2, 1.7), canvas, g);
+  flap.position.set(w / 2 + 0.25, 0.85, 0.3);
+  flap.rotation.y = Math.PI / 2 + 0.6;
+  const rope = cachedMat('rope', () => new THREE.MeshStandardMaterial({ color: 0x8a7d5c, roughness: 0.9 }));
+  for (const sx of [-1, 1]) {
+    for (const sz of [-1, 1]) {
+      const r = mesh(new THREE.CylinderGeometry(0.01, 0.01, 2.2, 4), rope, g, false);
+      r.position.set(sx * (w / 2 - 0.3), 1.1, sz * (d / 2 + 0.6));
+      r.rotation.x = sz * 0.55;
+    }
+  }
+  return { group: g, half: new THREE.Vector3(w / 2, 1.4, d / 2) };
+}
+
+/** Auvent ouvert (toit de toile sur 4 poteaux) : poste de commandement. */
+export function buildCanopy(tex: TextureFactory, w = 5, d = 4): THREE.Group {
+  const g = new THREE.Group();
+  const canvas = cachedMat('canopyCanvas', () => tex.material('fabric', { color: 0x5d5a40, side: THREE.DoubleSide, normalScale: 1.4 }));
+  const pole = cachedMat('pole', () => tex.rustMaterial(0x4b4f45, 0.6));
+  const roof = new THREE.PlaneGeometry(w + 0.4, d + 0.4, 8, 6);
+  const p = roof.getAttribute('position');
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i);
+    const y = p.getY(i);
+    // Toile qui s'affaisse entre les poteaux.
+    p.setZ(i, -Math.sin(((x / (w + 0.4)) + 0.5) * Math.PI) * Math.sin(((y / (d + 0.4)) + 0.5) * Math.PI) * 0.25);
+  }
+  roof.computeVertexNormals();
+  roof.rotateX(-Math.PI / 2);
+  roof.translate(0, 2.45, 0);
+  applyBoxUV(roof, 2);
+  mesh(roof, canvas, g);
+  for (const sx of [-1, 1]) {
+    for (const sz of [-1, 1]) {
+      const c = mesh(new THREE.CylinderGeometry(0.04, 0.04, 2.45, 8), pole, g);
+      c.position.set((sx * w) / 2, 1.225, (sz * d) / 2);
+    }
+  }
+  return g;
+}
+
+/** Muret de sacs de sable (couverture basse franchissable). */
+export function buildSandbags(tex: TextureFactory, length: number, rows = 3, seed = 1): PropResult {
+  const rnd = mulberry32(seed);
+  const bag = cachedMat('sandbag', () => tex.material('fabric', { color: 0x8f8260, normalScale: 1.6 }));
+  const parts: THREE.BufferGeometry[] = [];
+  const bw = 0.62;
+  for (let r = 0; r < rows; r++) {
+    const n = Math.floor(length / bw);
+    const off = r % 2 ? bw / 2 : 0;
+    for (let i = 0; i < n - (r % 2); i++) {
+      const geo = new RoundedBoxGeometry(bw - 0.03, 0.24, 0.42, 2, 0.1);
+      geo.rotateY((rnd() - 0.5) * 0.15);
+      geo.translate(-length / 2 + off + bw * (i + 0.5), 0.12 + r * 0.22, (rnd() - 0.5) * 0.06);
+      applyBoxUV(geo, 0.8, rnd() * 5, rnd() * 5);
+      parts.push(geo);
+    }
+  }
+  const g = new THREE.Group();
+  mesh(mergeSimple(parts), bag, g);
+  return { group: g, half: new THREE.Vector3(length / 2, (rows * 0.22 + 0.04) / 2, 0.24) };
+}
+
+/** Groupe électrogène sur roues. `light` = voyant à allumer, `body` = partie qui vibre. */
+export function buildGenerator(tex: TextureFactory): PropResult & { body: THREE.Group; light: THREE.Mesh } {
+  const g = new THREE.Group();
+  const body = new THREE.Group();
+  g.add(body);
+  const paint = cachedMat('genPaint', () => tex.rustMaterial(0x9b7a2c, 0.45));
+  const dark = cachedMat('genDark', () => new THREE.MeshStandardMaterial({ color: 0x1d1c1a, roughness: 0.7, metalness: 0.6 }));
+  mesh(applyBoxUV(new RoundedBoxGeometry(1.8, 1.05, 0.95, 3, 0.06), 1), paint, body).position.y = 0.85;
+  for (let i = 0; i < 7; i++) {
+    const slat = mesh(new THREE.BoxGeometry(0.03, 0.55, 0.85), dark, body, false);
+    slat.position.set(-0.6 + i * 0.07, 0.85, 0.0);
+    slat.scale.z = 1.13;
+  }
+  const exhaust = mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.6, 10), chromeMat(), body);
+  exhaust.position.set(0.7, 1.55, -0.25);
+  const panel = mesh(new THREE.BoxGeometry(0.02, 0.35, 0.5), dark, body, false);
+  panel.position.set(0.91, 0.95, 0);
+  const light = new THREE.Mesh(
+    new THREE.SphereGeometry(0.035, 10, 8),
+    new THREE.MeshStandardMaterial({ color: 0x220000, emissive: 0xff2a10, emissiveIntensity: 0.2 }),
+  );
+  light.position.set(0.93, 1.05, 0.15);
+  body.add(light);
+  wheelSet(g, [-0.55, 0.55], 0.5, 0.2, 0.2);
+  return { group: g, half: new THREE.Vector3(0.95, 0.75, 0.6), body, light };
+}
+
+/** Rideau métallique ondulé (à faire coulisser vers le haut). */
+export function buildShutter(tex: TextureFactory, width: number, height: number): THREE.Group {
+  const g = new THREE.Group();
+  const metal = cachedMat('shutter', () => tex.rustMaterial(0x6c7068, 0.65));
+  const parts: THREE.BufferGeometry[] = [];
+  const slat = 0.12;
+  for (let i = 0; i < Math.ceil(height / slat); i++) {
+    const geo = new THREE.CylinderGeometry(0.045, 0.045, width, 6, 1, false, 0, Math.PI);
+    geo.rotateZ(Math.PI / 2);
+    geo.scale(1, 1.3, 0.6);
+    geo.translate(0, slat / 2 + i * slat, 0);
+    applyBoxUV(geo, 1.2);
+    parts.push(geo);
+    const back = new THREE.BoxGeometry(width, slat, 0.02);
+    back.translate(0, slat / 2 + i * slat, -0.01);
+    applyBoxUV(back, 1.2);
+    parts.push(back);
+  }
+  const bottom = new THREE.BoxGeometry(width, 0.08, 0.1);
+  bottom.translate(0, 0.04, 0);
+  parts.push(applyBoxUV(bottom, 1));
+  mesh(mergeSimple(parts), metal, g);
+  return g;
+}
+
+/** Portail grillagé à deux vantaux (pivots exposés pour l'animation d'ouverture). */
+export function buildGate(tex: TextureFactory, width: number, height = 2.6): { group: THREE.Group; leaves: THREE.Group[] } {
+  const g = new THREE.Group();
+  const frame = cachedMat('gateFrame', () => tex.rustMaterial(0x50544e, 0.7));
+  const chain = cachedMat('chain', () => {
+    const t = tex.chainLink().clone();
+    t.needsUpdate = true;
+    t.repeat.set(width * 4, height * 4);
+    return new THREE.MeshStandardMaterial({ map: t, alphaTest: 0.5, side: THREE.DoubleSide, metalness: 0.7, roughness: 0.5, color: 0x9a968c });
+  });
+  const leaves: THREE.Group[] = [];
+  const lw = width / 2;
+  for (const s of [-1, 1]) {
+    const pivot = new THREE.Group();
+    pivot.position.set(s * lw, 0, 0);
+    const leaf = new THREE.Group();
+    leaf.position.x = -s * lw / 2;
+    pivot.add(leaf);
+    const tube = (len: number, x: number, y: number, vertical: boolean) => {
+      const c = mesh(new THREE.CylinderGeometry(0.035, 0.035, len, 8), frame, leaf);
+      c.position.set(x, y, 0);
+      if (!vertical) c.rotation.z = Math.PI / 2;
+    };
+    tube(height, -lw / 2, height / 2, true);
+    tube(height, lw / 2, height / 2, true);
+    tube(lw, 0, 0.1, false);
+    tube(lw, 0, height - 0.05, false);
+    tube(Math.hypot(lw, height), 0, height / 2, true);
+    (leaf.children[leaf.children.length - 1] as THREE.Mesh).rotation.z = Math.atan2(lw, height) * -s;
+    const net = mesh(new THREE.PlaneGeometry(lw, height - 0.15), chain, leaf, true);
+    net.position.y = height / 2;
+    g.add(pivot);
+    leaves.push(pivot);
+  }
+  // Barbelés au sommet des poteaux
+  for (const s of [-1, 1]) {
+    const post = mesh(new THREE.CylinderGeometry(0.07, 0.07, height + 0.6, 10), frame, g);
+    post.position.set(s * (lw + 0.08), (height + 0.6) / 2, 0);
+  }
+  return { group: g, leaves };
+}
+
+/** Table pliante avec poste radio militaire (voyant `led`). */
+export function buildRadioTable(tex: TextureFactory): { group: THREE.Group; led: THREE.Mesh } {
+  const g = new THREE.Group();
+  const top = cachedMat('tableTop', () => tex.material('wood', { color: 0x8c7a5e }));
+  const leg = chromeMat();
+  mesh(new THREE.BoxGeometry(1.4, 0.05, 0.7), top, g).position.y = 0.76;
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+    const l = mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.74, 6), leg, g);
+    l.position.set(sx * 0.62, 0.37, sz * 0.28);
+  }
+  const radio = cachedMat('radio', () => new THREE.MeshStandardMaterial({ color: 0x3e4634, roughness: 0.6, metalness: 0.3 }));
+  const set = mesh(new RoundedBoxGeometry(0.55, 0.3, 0.32, 2, 0.03), radio, g);
+  set.position.set(-0.2, 0.94, 0);
+  for (let i = 0; i < 3; i++) {
+    const knob = mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.03, 10), leg, g);
+    knob.rotation.x = Math.PI / 2;
+    knob.position.set(-0.35 + i * 0.1, 0.92, 0.17);
+  }
+  const ant = mesh(new THREE.CylinderGeometry(0.006, 0.01, 0.9, 5), leg, g);
+  ant.position.set(-0.4, 1.5, -0.1);
+  ant.rotation.z = 0.15;
+  const handset = mesh(new RoundedBoxGeometry(0.2, 0.05, 0.06, 2, 0.02), radio, g);
+  handset.position.set(0.25, 0.81, 0.1);
+  handset.rotation.y = 0.5;
+  // Cartes et papiers
+  const paper = cachedMat('paper', () => new THREE.MeshStandardMaterial({ color: 0xd8d0b8, roughness: 0.95 }));
+  const map = mesh(new THREE.PlaneGeometry(0.5, 0.35), paper, g, false);
+  map.rotation.x = -Math.PI / 2;
+  map.rotation.z = 0.2;
+  map.position.set(0.3, 0.79, -0.1);
+  const led = new THREE.Mesh(
+    new THREE.SphereGeometry(0.018, 8, 6),
+    new THREE.MeshStandardMaterial({ color: 0x002200, emissive: 0x30ff60, emissiveIntensity: 0.15 }),
+  );
+  led.position.set(-0.05, 1.0, 0.165);
+  g.add(led);
+  return { group: g, led };
+}
+
+/** Brancard d'hôpital renversé ou abandonné. */
+export function buildGurney(tex: TextureFactory): THREE.Group {
+  const g = new THREE.Group();
+  const frame = chromeMat();
+  const pad = cachedMat('gurneyPad', () => tex.material('fabric', { color: 0x4f6a6a }));
+  mesh(new RoundedBoxGeometry(1.9, 0.1, 0.62, 2, 0.04), pad, g).position.y = 0.82;
+  mesh(new THREE.BoxGeometry(1.9, 0.04, 0.58), frame, g).position.y = 0.75;
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+    const l = mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.7, 6), frame, g);
+    l.position.set(sx * 0.85, 0.4, sz * 0.26);
+    const w = mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.03, 10), rubberMat(), g);
+    w.rotation.x = Math.PI / 2;
+    w.position.set(sx * 0.85, 0.05, sz * 0.26);
+  }
+  return g;
+}
+
+/** Camion militaire bâché (point d'extraction) ; `lamps` = phares émissifs. */
+export function buildTruck(tex: TextureFactory): PropResult & { lamps: THREE.Mesh[] } {
+  const g = new THREE.Group();
+  const paint = cachedMat('truckPaint', () => tex.rustMaterial(0x4a5236, 0.35));
+  const canvas = cachedMat('truckCanvas', () => tex.material('fabric', { color: 0x5b5a3e, normalScale: 1.4 }));
+  mesh(applyBoxUV(new RoundedBoxGeometry(2.0, 1.9, 2.3, 3, 0.1), 1.5), paint, g).position.set(2.7, 1.75, 0);
+  mesh(applyBoxUV(new RoundedBoxGeometry(1.3, 0.9, 2.2, 3, 0.1), 1.5), paint, g).position.set(4.15, 1.2, 0);
+  const ws = mesh(new THREE.PlaneGeometry(0.8, 1.9), glassMat(), g, false);
+  ws.position.set(3.71, 2.2, 0);
+  ws.rotation.y = Math.PI / 2;
+  mesh(applyBoxUV(new THREE.BoxGeometry(4.6, 0.3, 2.4), 1.5), paint, g).position.set(-0.8, 1.0, 0);
+  // Bâche en demi-cylindre sur arceaux
+  const tarp = new THREE.CylinderGeometry(1.2, 1.2, 4.6, 18, 1, true, -Math.PI / 2, Math.PI);
+  tarp.rotateZ(Math.PI / 2);
+  tarp.rotateX(Math.PI / 2);
+  tarp.rotateY(Math.PI / 2);
+  tarp.scale(1, 1.1, 1);
+  tarp.translate(-0.8, 1.6, 0);
+  applyBoxUV(tarp, 2);
+  mesh(tarp, canvas, g);
+  const sideW = new THREE.BoxGeometry(4.6, 0.75, 0.04);
+  for (const s of [-1, 1]) {
+    const sw = mesh(applyBoxUV(sideW.clone(), 1.5), canvas, g);
+    sw.position.set(-0.8, 1.5, s * 1.18);
+  }
+  wheelSet(g, [3.6, -0.2, -2.0], 1.05, 0.52);
+  const lamps: THREE.Mesh[] = [];
+  const lampMat = new THREE.MeshStandardMaterial({ color: 0x332e22, emissive: 0xffe2a8, emissiveIntensity: 0 });
+  for (const s of [-1, 1]) {
+    const l = new THREE.Mesh(new THREE.CircleGeometry(0.14, 16), lampMat);
+    l.position.set(4.81, 1.15, s * 0.8);
+    l.rotation.y = Math.PI / 2;
+    g.add(l);
+    lamps.push(l);
+  }
+  return { group: g, half: new THREE.Vector3(2.75, 1.5, 1.25), lamps };
+}

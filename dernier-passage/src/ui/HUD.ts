@@ -44,6 +44,11 @@ export class HUD {
   private readonly listenEl: HTMLDivElement;
   private readonly bagEl: HTMLDivElement;
   private readonly deathEl: HTMLDivElement;
+  private readonly zoneEl: HTMLDivElement;
+  private readonly checkpointEl: HTMLDivElement;
+  private readonly victoryEl: HTMLDivElement;
+  private zoneTimer = 0;
+  private checkpointTimer = 0;
   private spread = 0;
   private fpsAccum = 0;
   private hitTimer = 0;
@@ -115,6 +120,13 @@ export class HUD {
     this.deathEl = div('death hidden', this.root);
     this.deathEl.innerHTML = '<h2>Vous êtes mort</h2><p>Cliquez ou appuyez sur [R] pour reprendre au dernier point de passage</p>';
 
+    this.zoneEl = div('zonecard', this.root);
+    this.checkpointEl = div('checkpoint', this.root);
+    this.checkpointEl.innerHTML =
+      '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.6" stroke-dasharray="40 17" stroke-linecap="round"/></svg>Point de passage';
+    // L'écran de victoire est hors du HUD (il reste visible hors du jeu).
+    this.victoryEl = div('victory', parent);
+
     this.fpsEl = div('fps hidden', this.root);
     this.debugEl = div('debug hidden', this.root);
   }
@@ -139,8 +151,47 @@ export class HUD {
     this.debugEl.innerHTML = html;
   }
 
-  setObjective(text: string): void {
+  setObjective(text: string, flash = false): void {
     this.objectiveEl.textContent = text;
+    if (flash) {
+      this.objectiveEl.classList.remove('flash');
+      void this.objectiveEl.offsetWidth; // relance l'animation CSS
+      this.objectiveEl.classList.add('flash');
+    }
+  }
+
+  /** Carte de titre au passage dans une nouvelle zone. */
+  zoneCard(title: string, subtitle: string): void {
+    this.zoneEl.innerHTML = `<small>${subtitle}</small><b>${title}</b><i></i>`;
+    this.zoneEl.classList.add('on');
+    this.zoneTimer = 4;
+  }
+
+  /** Icône « sauvegarde » discrète en haut à droite. */
+  checkpoint(): void {
+    this.checkpointEl.classList.add('on');
+    this.checkpointTimer = 2.6;
+  }
+
+  showVictory(stats: { time: number; stealth: number; combat: number; resources: number; deaths: number } | null, onReplay?: () => void): void {
+    if (!stats) {
+      this.victoryEl.classList.remove('on');
+      return;
+    }
+    const m = Math.floor(stats.time / 60);
+    const sec = Math.floor(stats.time % 60);
+    this.victoryEl.innerHTML =
+      `<small>Extraction réussie</small><h2>Dernier passage</h2>` +
+      `<p>Le camion s’éloigne de la ville. Derrière la bâche, le soleil couchant allume une dernière fois les façades envahies de lierre.</p>` +
+      `<div class="stats">` +
+      `<div><b>${m}:${String(sec).padStart(2, '0')}</b><span>Durée</span></div>` +
+      `<div><b>${stats.stealth}</b><span>Furtifs</span></div>` +
+      `<div><b>${stats.combat}</b><span>Combats</span></div>` +
+      `<div><b>${stats.resources}</b><span>Ressources</span></div>` +
+      `<div><b>${stats.deaths}</b><span>Morts</span></div>` +
+      `</div><button type="button">Rejouer</button>`;
+    (this.victoryEl.querySelector('button') as HTMLButtonElement).onclick = () => onReplay?.();
+    requestAnimationFrame(() => this.victoryEl.classList.add('on'));
   }
 
   /** Écart du réticule : 0 (visée précise) .. 1 (course). */
@@ -157,10 +208,10 @@ export class HUD {
     this.hitEl.style.opacity = '1';
   }
 
-  toast(text: string): void {
+  toast(text: string, duration = 2.6): void {
     this.toastEl.textContent = text;
     this.toastEl.classList.remove('hidden');
-    this.toastTimer = 2.6;
+    this.toastTimer = duration;
   }
 
   setPrompt(key: string | null, text = ''): void {
@@ -217,6 +268,14 @@ export class HUD {
     if (this.toastTimer > 0) {
       this.toastTimer -= dt;
       if (this.toastTimer <= 0) this.toastEl.classList.add('hidden');
+    }
+    if (this.zoneTimer > 0) {
+      this.zoneTimer -= dt;
+      if (this.zoneTimer <= 0) this.zoneEl.classList.remove('on');
+    }
+    if (this.checkpointTimer > 0) {
+      this.checkpointTimer -= dt;
+      if (this.checkpointTimer <= 0) this.checkpointEl.classList.remove('on');
     }
   }
 

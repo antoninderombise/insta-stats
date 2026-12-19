@@ -2,8 +2,8 @@
  * Point d'entrée : construit le moteur, la scène et gère le cycle de vie
  * (chargement → menu panoramique → jeu ⇄ pause, mort → reprise).
  *
- * Phase 3 : boucle de gameplay complète sur la zone 1 (furtivité, IA, combat,
- * fouille, craft). Outils de debug :
+ * Trois zones reliées (avenue, parking, cour de l'hôpital), objectifs,
+ * points de passage, siège final et extraction. Outils de debug :
  *   F8  : cycle des atmosphères (avenue / souterrain / hôpital)
  *   F9  : affichage des volumes de collision
  *   F10 : panneau d'informations techniques
@@ -17,16 +17,16 @@ import { TextureFactory } from './rendering/TextureFactory';
 import { Environment, type AtmosphereName } from './rendering/Environment';
 import { buildSurvivor, createCharacterMaterials, optimizeRig, windUniforms } from './rendering/ModelBuilders';
 import { Physics } from './world/Physics';
-import { LevelBuilder } from './world/LevelBuilder';
+import { LevelBuilder, zoneAt } from './world/LevelBuilder';
 import { PlayerController } from './gameplay/PlayerController';
 import { EnemyManager, NoiseBus } from './gameplay/EnemyAI';
 import { CombatSystem, TOOL_LABELS } from './gameplay/CombatSystem';
 import { Inventory, LootManager, RECIPES } from './gameplay/InventoryCrafting';
-import { newRunStats } from './gameplay/ObjectiveManager';
+import { newRunStats, ObjectiveManager } from './gameplay/ObjectiveManager';
 import { UIManager } from './ui/UIManager';
 import type { StealthState } from './ui/HUD';
 
-type GameState = 'loading' | 'menu' | 'playing' | 'paused';
+type GameState = 'loading' | 'menu' | 'playing' | 'paused' | 'ended';
 
 async function boot(): Promise<void> {
   const settings = new Settings();
@@ -57,9 +57,9 @@ async function boot(): Promise<void> {
   const env = new Environment(engine.scene, engine.renderer, tex, settings.preset.shadowMapSize, settings.preset.particles);
   env.setAtmosphere('menu', true);
 
-  await ui.progress(0.66, 'Construction de l’avenue…');
+  await ui.progress(0.66, 'Construction de l’avenue, du parking et de l’hôpital…');
   const physics = new Physics();
-  const level = new LevelBuilder(engine.scene, physics, tex, env, settings.preset.vegetationDensity).buildAvenue();
+  const level = new LevelBuilder(engine.scene, physics, tex, env, settings.preset.vegetationDensity).buildWorld();
 
   await ui.progress(0.8, 'Personnages et infectés…');
   const mats = createCharacterMaterials(tex);
@@ -71,7 +71,7 @@ async function boot(): Promise<void> {
 
   const noise = new NoiseBus();
   const enemies = new EnemyManager(engine.scene, mats, tex, physics, audio, player, noise);
-  enemies.spawn(level.enemies);
+  level.zoneEnemies.forEach((defs) => enemies.spawn(defs));
   const inventory = new Inventory();
   inventory.reset();
   const loot = new LootManager(engine.scene, tex);
@@ -98,13 +98,30 @@ async function boot(): Promise<void> {
   player.onMoveNoise = (r) => noise.emit(player.position, r, 'step', true);
   player.onHurt = () => audio.hurt();
 
-  // Point de passage (les checkpoints par zone arrivent en Phase 4).
+  // Point de passage : position, inventaire et étape de la mission.
   const checkpoint = {
-    pos: level.spawn.clone(),
-    yaw: level.spawnYaw,
+    index: 0,
     resources: { ...inventory.resources },
     items: { ...inventory.items },
   };
+  const saveCheckpoint = (index: number) => {
+    checkpoint.index = index;
+    checkpoint.resources = { ...inventory.resources };
+    checkpoint.items = { ...inventory.items };
+    hud.checkpoint();
+  };
+  const mission = new ObjectiveManager({
+    level,
+    player,
+    enemies,
+    noise,
+    audio,
+    setObjective: (t) => hud.setObjective(t, true),
+    toast: (t) => hud.toast(t, 4),
+    zoneCard: (title, sub) => hud.zoneCard(title, sub),
+    checkpoint: saveCheckpoint,
+    victory: () => onVictory(),
+  });
   let deathTimer = 0;
   player.onDeath = () => {
     deathTimer = 0;
@@ -116,21 +133,64 @@ async function boot(): Promise<void> {
     Object.assign(inventory.resources, checkpoint.resources);
     Object.assign(inventory.items, checkpoint.items);
     enemies.clear();
-    enemies.spawn(level.enemies);
+    // Infectés des zones restant à traverser (la cour est vidée pendant le siège).
+    const cp = level.checkpoints[checkpoint.index];
+    const fromZone = zoneAt(cp.pos.x, cp.pos.z);
+    level.zoneEnemies.forEach((defs, z) => {
+      if (z >= fromZone && checkpoint.index < 3) enemies.spawn(defs);
+    });
     combat.reset();
-    player.spawn(checkpoint.pos, checkpoint.yaw);
+    player.spawn(cp.pos, cp.yaw);
+    mission.reset(checkpoint.index);
     closeBag();
   };
+  mission.reset(0);
 
   await ui.progress(0.94, 'Compilation des shaders…');
   engine.warmup();
 
   // ------------------------------------------------------------------ état
   const debug = { colliders: null as THREE.Object3D | null };
-  const atmoCycle: AtmosphereName[] = ['avenue', 'underground', 'hospital'];
-  const darknessOf: Record<string, number> = { avenue: 0, underground: 0.85, hospital: 0.3 };
-  let atmoIndex = 0;
-  hud.setObjective('Traverser l’avenue vers le sud sans vous faire repérer.');
+  const atmoCycle: AtmosphereName[] = ['avenue', 'underground', 'parkingLit', 'hospital'];
+  const darknessOf: Record<AtmosphereName, number> = { avenue: 0, menu: 0, underground: 0.85, parkingLit: 0.35, hospital: 0.15 };
+  let atmoOverride: AtmosphereName | null = null;
+  let currentAtmo: AtmosphereName = 'menu';
+  let currentZone = -1;
+  const zoneNames = ['Avenue', 'Parking', 'Hôpital'];
+  /** Atmosphère, obscurité, réverbération et zones visibles selon la position. */
+  const updateZone = (force = false) => {
+    const p = player.position;
+    const zone = zoneAt(p.x, p.z);
+    const atmo: AtmosphereName = atmoOverride ?? (zone === 0 ? 'avenue' : zone === 1 ? (mission.power > 0.5 ? 'parkingLit' : 'underground') : 'hospital');
+    if (atmo !== currentAtmo || force) {
+      currentAtmo = atmo;
+      env.setAtmosphere(atmo);
+      enemies.darkness = darknessOf[atmo];
+    }
+    if (zone !== currentZone || force) {
+      currentZone = zone;
+      audio.setReverb(zone === 1 ? 0.85 : zone === 2 ? 0.35 : 0.25);
+      audio.setAmbience(zone === 1 ? 0 : 1);
+      // On ne dessine que la zone courante et ses voisines.
+      level.zones.forEach((root, i) => (root.visible = Math.abs(i - zone) <= 1));
+    }
+  };
+  let victoryTime = 0;
+  const onVictory = () => {
+    state = 'ended';
+    victoryTime = (performance.now() - stats.startTime) / 1000;
+    input.enabled = false;
+    hud.show(false);
+    audio.setMusic(0.75);
+    env.setAtmosphere('menu');
+    setTimeout(() => {
+      input.exitLock();
+      hud.showVictory(
+        { time: victoryTime, stealth: stats.stealthKills, combat: stats.combatKills, resources: stats.resourcesFound, deaths: stats.deaths },
+        () => location.reload(),
+      );
+    }, 1800);
+  };
 
   const enterMenu = (paused: boolean) => {
     state = paused ? 'paused' : 'menu';
@@ -138,19 +198,31 @@ async function boot(): Promise<void> {
     hud.show(false);
     input.enabled = false;
     engine.timeScale = paused ? 0 : 1;
-    if (!paused) env.setAtmosphere('menu');
+    if (!paused) {
+      env.setAtmosphere('menu');
+      currentAtmo = 'menu';
+      level.zones.forEach((root, i) => (root.visible = i === 0));
+      audio.setMusic(0.7);
+    } else audio.setMusic(0.35);
   };
 
+  let started = false;
   const enterPlay = () => {
+    if (!started) {
+      started = true;
+      stats.startTime = performance.now();
+    }
     state = 'playing';
     ui.menus.hide();
     hud.show(true);
     input.enabled = true;
     engine.timeScale = hud.bagOpen ? 0.35 : 1;
-    env.setAtmosphere(atmoCycle[atmoIndex]);
+    audio.setMusic(0);
+    updateZone(true);
   };
 
   input.onLockChange((locked) => {
+    if (state === 'ended') return;
     if (locked) enterPlay();
     else if (state === 'playing') enterMenu(true);
   });
@@ -193,10 +265,11 @@ async function boot(): Promise<void> {
     }
     if (e.code === 'F8') {
       e.preventDefault();
-      atmoIndex = (atmoIndex + 1) % atmoCycle.length;
-      env.setAtmosphere(atmoCycle[atmoIndex]);
-      enemies.darkness = darknessOf[atmoCycle[atmoIndex]];
-      audio.setReverb(atmoCycle[atmoIndex] === 'underground' ? 0.9 : 0.25);
+      // Force une atmosphère (cycle), puis revient à l'automatique.
+      const i = atmoOverride ? atmoCycle.indexOf(atmoOverride) + 1 : 0;
+      atmoOverride = i < atmoCycle.length ? atmoCycle[i] : null;
+      hud.toast(`Atmosphère : ${atmoOverride ?? 'automatique'}`);
+      updateZone(true);
     } else if (e.code === 'F9') {
       e.preventDefault();
       if (!debug.colliders) {
@@ -245,6 +318,12 @@ async function boot(): Promise<void> {
       return;
     }
     const key = actionLabel('interact', settings.values.layout);
+    const act = mission.interaction(player.position);
+    if (act) {
+      hud.setPrompt(key, act.label);
+      if (input.wasPressed('interact')) act.use();
+      return;
+    }
     const td = combat.takedownCandidate();
     if (td) {
       if (td.possible) {
@@ -281,6 +360,7 @@ async function boot(): Promise<void> {
   const info = engine.renderer.info;
   const grade = engine.grade.uniforms;
   let debugTimer = 0;
+  let wasHunted = false;
   engine.addUpdate((dt, elapsed) => {
     windUniforms.uTime.value = elapsed;
 
@@ -291,6 +371,8 @@ async function boot(): Promise<void> {
       enemies.update(dt, engine.camera.position);
       if (!hud.bagOpen) combat.update(dt); // armes inactives pendant que le sac est ouvert
       loot.update(dt);
+      mission.update(dt);
+      updateZone();
       updateInteractions();
 
       if (!player.alive) {
@@ -299,6 +381,10 @@ async function boot(): Promise<void> {
       }
 
       const st = stealthState();
+      if (st.state === 'detected' && !wasHunted) audio.sting();
+      wasHunted = st.state === 'detected';
+      const lowHp = player.alive ? Math.max(0, 1 - player.health / 40) : 0;
+      audio.update(dt, Math.max(st.level * (st.state === 'detected' ? 1 : 0.7), lowHp, mission.holdRemaining > 0 ? 0.55 : 0), currentZone === 1 ? level.parking.drips : null, true);
       hud.update(
         dt,
         {
@@ -316,7 +402,8 @@ async function boot(): Promise<void> {
     } else if (state === 'menu') {
       updateMenuCamera(dt);
       enemies.update(dt, engine.camera.position);
-    }
+      audio.update(dt, 0, null, false);
+    } else audio.update(dt, 0, null, false);
 
     // Post-process : mode écoute, dégâts, vie basse
     const lowHealth = player.alive && player.health < 30 ? (0.25 + 0.15 * Math.sin(elapsed * 5)) * (1 - player.health / 30) : 0;
@@ -332,7 +419,7 @@ async function boot(): Promise<void> {
       debugTimer = 0;
       const p = player.position;
       hud.setDebug(
-        `<b>Avenue</b> · ${p.x.toFixed(1)}, ${p.y.toFixed(2)}, ${p.z.toFixed(1)} · ${player.surface} · herbes ${Math.round(player.grassCover * 100)}%<br/>` +
+        `<b>${zoneNames[currentZone] ?? '?'}</b> · ${mission.step} · ${p.x.toFixed(1)}, ${p.y.toFixed(2)}, ${p.z.toFixed(1)} · ${player.surface} · herbes ${Math.round(player.grassCover * 100)}%<br/>` +
           `Draw calls ${info.render.calls} · triangles ${(info.render.triangles / 1000).toFixed(0)}k · infectés ${enemies.aliveCount}/${enemies.enemies.length}<br/>` +
           enemies.enemies.map((e) => `${e.arch.name[0]}:${e.state}`).join(' · ') +
           `<br/>Furtif ${stats.stealthKills} · combat ${stats.combatKills} · ressources ${stats.resourcesFound}`,
@@ -360,6 +447,13 @@ async function boot(): Promise<void> {
       stats,
       hud,
       respawn,
+      mission,
+      level,
+      audio,
+      checkpoint: (i: number) => {
+        checkpoint.index = i;
+        respawn();
+      },
       ready: true,
     };
   }

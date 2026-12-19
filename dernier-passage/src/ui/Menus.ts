@@ -68,14 +68,14 @@ export class Menus {
   private renderMain(col: HTMLElement): void {
     col.insertAdjacentHTML(
       'beforeend',
-      `<h1 class="title">Dernier<br/>Passage</h1><div class="subtitle">${this.paused ? 'Pause' : 'Version de test — zone 1'}</div>`,
+      `<h1 class="title">Dernier<br/>Passage</h1><div class="subtitle">${this.paused ? 'Pause' : 'Une traversée, trois zones'}</div>`,
     );
     this.button(col, this.paused ? 'Reprendre' : 'Jouer', () => this.cb.onPlay());
     this.button(col, 'Options', () => this.go('options'));
     this.button(col, 'Contrôles', () => this.go('controls'));
     col.insertAdjacentHTML(
       'beforeend',
-      `<div class="hint">Zone 1 jouable : traversez l'avenue.<br/>Accroupissez-vous dans les herbes, écoutez (V), évitez les cris.</div>`,
+      `<div class="hint">Traversez l’avenue, le parking et la cour de l’hôpital jusqu’au camion.<br/>Accroupissez-vous dans les herbes, écoutez (V), évitez les cris.</div>`,
     );
   }
 

@@ -713,6 +713,85 @@ export class TextureFactory {
     return t;
   }
 
+  /**
+   * Panneau peint (texte vectoriel rendu en haute définition dans un canvas),
+   * vieilli par des taches et des éclats de peinture.
+   */
+  sign(key: string, lines: string[], o: { bg: string; fg: string; w?: number; h?: number; weight?: number }): THREE.Texture {
+    const hit = this.alphaCache.get('sign:' + key);
+    if (hit) return hit;
+    const w = o.w ?? 1024;
+    const h = o.h ?? 256;
+    const c = document.createElement('canvas');
+    c.width = w;
+    c.height = h;
+    const ctx = c.getContext('2d');
+    if (!ctx) throw new Error('Canvas 2D indisponible');
+    ctx.fillStyle = o.bg;
+    ctx.fillRect(0, 0, w, h);
+    ctx.fillStyle = o.fg;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    let size = Math.floor((h * 0.62) / lines.length);
+    const font = (px: number) => `${o.weight ?? 700} ${px}px "Inter", "Segoe UI", Helvetica, Arial, sans-serif`;
+    ctx.font = font(size);
+    // Réduit la police jusqu'à ce que la ligne la plus longue tienne (marges de 6 %).
+    const widest = () => Math.max(...lines.map((l) => ctx.measureText(l).width));
+    while (size > 8 && widest() > w * 0.88) {
+      size -= 2;
+      ctx.font = font(size);
+    }
+    lines.forEach((l, i) => ctx.fillText(l, w / 2, (h / lines.length) * (i + 0.5)));
+    // Usure : coulures, taches, éclats.
+    const rnd = mulberry32(key.length * 97 + w);
+    const k = h / 256;
+    for (let i = 0; i < 140; i++) {
+      ctx.fillStyle = `rgba(${40 + rnd() * 40},${30 + rnd() * 25},${20 + rnd() * 15},${0.03 + rnd() * 0.1})`;
+      const r = (2 + rnd() * 14) * k;
+      ctx.beginPath();
+      ctx.arc(rnd() * w, rnd() * h, r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    for (let i = 0; i < 24; i++) {
+      ctx.fillStyle = 'rgba(60,40,25,0.25)';
+      const x = rnd() * w;
+      ctx.fillRect(x, rnd() * h * 0.5, 1 + rnd() * 3, h * (0.2 + rnd() * 0.6));
+    }
+    const t = new THREE.CanvasTexture(c);
+    t.colorSpace = THREE.SRGBColorSpace;
+    t.anisotropy = 8;
+    this.alphaCache.set('sign:' + key, t);
+    return t;
+  }
+
+  /** Grillage en losanges (alpha) pour clôtures et portails. */
+  chainLink(): THREE.Texture {
+    const hit = this.alphaCache.get('chain');
+    if (hit) return hit;
+    const s = 128;
+    const c = document.createElement('canvas');
+    c.width = c.height = s;
+    const ctx = c.getContext('2d');
+    if (!ctx) throw new Error('Canvas 2D indisponible');
+    ctx.clearRect(0, 0, s, s);
+    ctx.strokeStyle = '#b8b4aa';
+    ctx.lineWidth = 5;
+    for (let k = -1; k <= 1; k++) {
+      ctx.beginPath();
+      ctx.moveTo(k * s, 0);
+      ctx.lineTo(k * s + s, s);
+      ctx.moveTo(k * s + s, 0);
+      ctx.lineTo(k * s, s);
+      ctx.stroke();
+    }
+    const t = new THREE.CanvasTexture(c);
+    t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    t.colorSpace = THREE.SRGBColorSpace;
+    t.anisotropy = 8;
+    this.alphaCache.set('chain', t);
+    return t;
+  }
+
   // ------------------------------------------------------------- matériaux
 
   /** Matériau standard PBR prêt à l'emploi pour une surface. */

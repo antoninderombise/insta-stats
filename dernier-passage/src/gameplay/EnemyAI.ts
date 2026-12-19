@@ -136,6 +136,8 @@ export interface EnemyHit {
 export class Enemy {
   readonly arch: Archetype;
   state = AIState.Patrol;
+  /** Hors de portée du joueur : IA et rendu suspendus. */
+  asleep = false;
   health: number;
   suspicion = 0;
   readonly lastKnown = new THREE.Vector3();
@@ -550,6 +552,15 @@ export class Enemy {
     } else ctx.audio.click(this.position);
   }
 
+  /** Horde : fonce directement sur une position (le joueur). */
+  hunt(pos: THREE.Vector3): void {
+    if (!this.alive) return;
+    this.lastKnown.copy(pos);
+    this.moveTarget.copy(pos);
+    this.suspicion = 1;
+    this.enter(AIState.Chase);
+  }
+
   /** Alerte par un congénère : va voir où était le joueur. */
   alertTo(pos: THREE.Vector3): void {
     if (!this.alive || this.aware) return;
@@ -690,15 +701,18 @@ export class EnemyManager {
     });
   }
 
-  spawn(defs: SpawnDef[]): void {
-    let seed = 30;
+  private seed = 30;
+  spawn(defs: SpawnDef[]): Enemy[] {
+    const out: Enemy[] = [];
     for (const d of defs) {
-      const rig = d.type === 'runner' ? buildRunner(this.mats, seed++) : buildStalker(this.mats, seed++);
+      const rig = d.type === 'runner' ? buildRunner(this.mats, this.seed++) : buildStalker(this.mats, this.seed++);
       optimizeRig(rig);
       const e = new Enemy(d.type, rig, d.patrol, d.yaw ?? 0, this.ringMat);
       this.scene.add(rig.root, e.ring);
       this.enemies.push(e);
+      out.push(e);
     }
+    return out;
   }
 
   clear(): void {
@@ -713,7 +727,16 @@ export class EnemyManager {
 
   update(dt: number, camPos: THREE.Vector3): void {
     this.ctx.darkness = this.darkness;
-    for (const e of this.enemies) e.update(dt, this.ctx);
+    // Les infectés lointains (autre zone) dorment : ni IA ni rendu.
+    const pp = this.ctx.player.position;
+    for (const e of this.enemies) {
+      const dx = e.position.x - pp.x;
+      const dz = e.position.z - pp.z;
+      const asleep = dx * dx + dz * dz > (e.aware ? 90 * 90 : 58 * 58);
+      e.rig.root.visible = !asleep;
+      e.asleep = asleep;
+      if (!asleep) e.update(dt, this.ctx);
+    }
     // Séparation entre infectés vivants.
     for (let i = 0; i < this.enemies.length; i++) {
       const a = this.enemies[i];
@@ -734,7 +757,10 @@ export class EnemyManager {
         }
       }
     }
-    for (const e of this.enemies) e.updateVisuals(dt, this.listening, camPos);
+    for (const e of this.enemies) {
+      if (e.asleep) e.ring.visible = false;
+      else e.updateVisuals(dt, this.listening, camPos);
+    }
   }
 
   /** Premier infecté touché par un rayon (matrices mises à jour au préalable). */
@@ -762,7 +788,7 @@ export class EnemyManager {
     let hunted = false;
     let seen = false;
     for (const e of this.enemies) {
-      if (!e.alive) continue;
+      if (!e.alive || e.asleep) continue;
       if (e.aware) hunted = true;
       if (e.seesPlayer) seen = true;
       level = Math.max(level, Math.min(1, e.suspicion));

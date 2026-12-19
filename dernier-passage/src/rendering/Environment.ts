@@ -9,7 +9,7 @@
 import * as THREE from 'three';
 import type { TextureFactory } from './TextureFactory';
 
-export type AtmosphereName = 'avenue' | 'underground' | 'hospital' | 'menu';
+export type AtmosphereName = 'avenue' | 'underground' | 'parkingLit' | 'hospital' | 'menu';
 
 interface AtmosphereDef {
   fogColor: THREE.Color;
@@ -51,11 +51,22 @@ const ATMOSPHERES: Record<AtmosphereName, AtmosphereDef> = {
     fogDensity: 0.05,
     sunIntensity: 0.0,
     sunColor: new THREE.Color(0xffc98a),
-    hemiIntensity: 0.12,
-    envIntensity: 0.08,
-    exposure: 1.35,
-    sporeOpacity: 0.35,
-    shaftOpacity: 0,
+    hemiIntensity: 0.32,
+    envIntensity: 0.1,
+    exposure: 1.45,
+    sporeOpacity: 0.45,
+    shaftOpacity: 0.1,
+  },
+  parkingLit: {
+    fogColor: new THREE.Color(0x26251f),
+    fogDensity: 0.028,
+    sunIntensity: 0.0,
+    sunColor: new THREE.Color(0xffc98a),
+    hemiIntensity: 1.0,
+    envIntensity: 0.22,
+    exposure: 1.3,
+    sporeOpacity: 0.5,
+    shaftOpacity: 0.16,
   },
   hospital: {
     fogColor: new THREE.Color(0x9fa7a6),
@@ -218,7 +229,7 @@ export class Environment {
   }
 
   /** Rai de lumière volumétrique factice orienté selon le soleil. */
-  addLightShaft(x: number, y: number, z: number, length = 16, width = 3): THREE.Mesh {
+  addLightShaft(x: number, y: number, z: number, length = 16, width = 3, parent: THREE.Object3D = this.scene): THREE.Mesh {
     const geo = new THREE.PlaneGeometry(width, length, 1, 1);
     geo.translate(0, -length / 2, 0);
     const m = new THREE.Mesh(geo, this.shaftMat);
@@ -229,7 +240,7 @@ export class Environment {
     m.rotateY(Math.random() * Math.PI);
     const m2 = m.clone();
     m2.rotateY(Math.PI / 2);
-    this.scene.add(m, m2);
+    parent.add(m, m2);
     return m;
   }
 

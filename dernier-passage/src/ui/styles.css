@@ -156,3 +156,41 @@ input[type='checkbox'] { accent-color: var(--accent); width: 18px; height: 18px;
 }
 .death h2 { font-size: 42px; font-weight: 200; letter-spacing: 0.3em; text-transform: uppercase; margin: 0 0 14px; }
 .death p { color: var(--ink-dim); letter-spacing: 0.08em; }
+
+/* --- Phase 4 : objectifs, cartes de zone, point de passage, victoire --- */
+.objective::before { content: 'Objectif'; display: block; font-size: 10px; letter-spacing: 0.32em; text-transform: uppercase; color: var(--accent); margin-bottom: 4px; opacity: 0.85; }
+.objective.flash { animation: objFlash 2.4s ease-out; }
+@keyframes objFlash { 0% { color: var(--ink); transform: translateX(6px); } 15% { transform: none; } 100% { color: var(--ink-dim); } }
+.zonecard {
+  position: absolute; left: 50%; top: 34%; transform: translate(-50%, -50%); text-align: center;
+  opacity: 0; transition: opacity 1.2s ease; pointer-events: none; text-shadow: 0 2px 14px rgba(0, 0, 0, 0.8);
+}
+.zonecard.on { opacity: 1; }
+.zonecard small { display: block; font-size: 11px; letter-spacing: 0.5em; text-transform: uppercase; color: var(--accent); margin-bottom: 10px; }
+.zonecard b { display: block; font-size: 38px; font-weight: 200; letter-spacing: 0.22em; text-transform: uppercase; }
+.zonecard i { display: block; width: 120px; height: 1px; margin: 14px auto 0; background: linear-gradient(90deg, transparent, var(--ink-dim), transparent); }
+.checkpoint {
+  position: absolute; right: 28px; top: 24px; display: flex; align-items: center; gap: 8px; font-size: 11px;
+  letter-spacing: 0.24em; text-transform: uppercase; color: var(--ink-dim); opacity: 0; transition: opacity 0.6s;
+}
+.checkpoint.on { opacity: 1; }
+.checkpoint svg { width: 16px; height: 16px; animation: spin 1.6s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.victory {
+  position: fixed; inset: 0; z-index: 30; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  background: radial-gradient(ellipse at 50% 60%, rgba(60, 40, 18, 0.25), rgba(6, 5, 3, 0.9)); color: var(--ink);
+  font-family: var(--font); opacity: 0; transition: opacity 2.5s ease; pointer-events: none;
+}
+.victory.on { opacity: 1; pointer-events: auto; }
+.victory small { font-size: 11px; letter-spacing: 0.5em; text-transform: uppercase; color: var(--accent); }
+.victory h2 { font-size: 52px; font-weight: 200; letter-spacing: 0.26em; text-transform: uppercase; margin: 12px 0 6px; }
+.victory p { color: var(--ink-dim); letter-spacing: 0.06em; max-width: 520px; text-align: center; line-height: 1.6; margin: 0 0 28px; }
+.victory .stats { display: grid; grid-template-columns: repeat(5, auto); gap: 10px 36px; margin-bottom: 34px; }
+.victory .stats div { text-align: center; }
+.victory .stats b { display: block; font-size: 28px; font-weight: 300; font-variant-numeric: tabular-nums; }
+.victory .stats span { font-size: 11px; letter-spacing: 0.2em; text-transform: uppercase; color: var(--ink-dim); }
+.victory button {
+  font: inherit; font-size: 13px; letter-spacing: 0.24em; text-transform: uppercase; color: var(--ink); background: transparent;
+  border: 1px solid var(--ink-dim); padding: 12px 30px; cursor: pointer; transition: background 0.2s, border-color 0.2s;
+}
+.victory button:hover { background: rgba(243, 234, 216, 0.08); border-color: var(--ink); }
