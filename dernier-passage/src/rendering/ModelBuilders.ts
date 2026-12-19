@@ -451,12 +451,7 @@ function buildBody(rig: HumanoidRig, o: BodyOptions): void {
     mesh(new THREE.SphereGeometry(0.062 * b, 14, 10), o.upperArmMat, arm.shoulder);
     rig.bodyMeshes.push(mesh(taperedLimb(0.058 * b, 0.047 * b, 0.25), o.upperArmMat, arm.upper));
     rig.bodyMeshes.push(mesh(taperedLimb(0.047 * b, 0.037, 0.22), o.foreArmMat, arm.fore));
-    const hand = mesh(new RoundedBoxGeometry(0.07, 0.1, 0.035, 2, 0.015), o.handMat, arm.hand);
-    hand.position.y = -0.05;
-    // Pouce
-    const thumb = mesh(taperedLimb(0.012, 0.01, 0.04, 6), o.handMat, arm.hand);
-    thumb.position.set(arm === rig.armL ? -0.03 : 0.03, -0.02, 0.02);
-    thumb.rotation.z = arm === rig.armL ? 0.6 : -0.6;
+    buildHand(arm.hand, o.handMat, arm === rig.armL);
   }
   // Jambes
   for (const leg of [rig.legL, rig.legR]) {
@@ -467,32 +462,118 @@ function buildBody(rig: HumanoidRig, o: BodyOptions): void {
   }
 }
 
-function buildHead(rig: HumanoidRig, skin: THREE.Material, eye: THREE.Material | null): THREE.Mesh {
-  const skull = mesh(new THREE.SphereGeometry(0.105, 28, 20), skin, rig.head);
-  skull.scale.set(0.9, 1.1, 1);
-  skull.position.y = 0.1;
+/** Gaussienne anisotrope autour de c (rayons rx, ry, rz). */
+function bump(x: number, y: number, z: number, cx: number, cy: number, cz: number, rx: number, ry: number, rz: number): number {
+  const dx = (x - cx) / rx;
+  const dy = (y - cy) / ry;
+  const dz = (z - cz) / rz;
+  return Math.exp(-(dx * dx + dy * dy + dz * dz));
+}
+
+const headGeoCache = new Map<string, THREE.BufferGeometry>();
+
+/** Tête sculptée d'un seul tenant : crâne, arcades, orbites, nez, pommettes, lèvres, mâchoire, menton. */
+function sculptedHeadGeometry(gaunt = 0): THREE.BufferGeometry {
+  const key = 'h' + gaunt;
+  const hit = headGeoCache.get(key);
+  if (hit) return hit;
+  const geo = new THREE.SphereGeometry(1, 64, 48);
+  const p = geo.getAttribute('position');
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i);
+    const y = p.getY(i);
+    const z = p.getZ(i);
+    const ax = Math.abs(x);
+    let r = 1;
+    if (z > 0) {
+      r += 0.09 * bump(ax, y, z, 0.33, 0.3, 0.9, 0.22, 0.1, 0.3); // arcades
+      r -= (0.14 + gaunt * 0.04) * bump(ax, y, z, 0.33, 0.13, 0.92, 0.15, 0.1, 0.3); // orbites
+      r += 0.28 * bump(x, y, z, 0, 0.02, 1, 0.075, 0.2, 0.3); // arête du nez
+      r += 0.2 * bump(x, y, z, 0, -0.1, 1, 0.1, 0.08, 0.3); // bout du nez
+      r += 0.05 * bump(ax, y, z, 0.1, -0.14, 0.95, 0.06, 0.05, 0.3); // ailes du nez
+      r += (0.06 - gaunt * 0.05) * bump(ax, y, z, 0.6, 0.0, 0.75, 0.22, 0.14, 0.3); // pommettes
+      r -= gaunt * 0.08 * bump(ax, y, z, 0.6, -0.25, 0.7, 0.18, 0.15, 0.3); // joues creuses
+      r += 0.045 * bump(x, y, z, 0, -0.29, 0.97, 0.2, 0.045, 0.3); // lèvre sup.
+      r -= 0.035 * bump(x, y, z, 0, -0.35, 0.97, 0.24, 0.025, 0.3); // commissure
+      r += 0.04 * bump(x, y, z, 0, -0.41, 0.95, 0.17, 0.045, 0.3); // lèvre inf.
+      r += 0.07 * bump(x, y, z, 0, -0.66, 0.78, 0.2, 0.12, 0.3); // menton
+    }
+    r -= 0.04 * bump(ax, y, z, 0.88, 0.3, 0.25, 0.15, 0.2, 0.3); // tempes
+    if (z < 0) r += 0.05 * Math.min(1, -z) * Math.max(0, y + 0.3); // occiput
+    let nx = x * r;
+    let ny = y * r;
+    let nz = z * r;
+    if (y < -0.1) {
+      const t = -y - 0.1;
+      nx *= 1 - 0.3 * t; // mâchoire qui s'affine vers le menton
+      ny -= t * 0.18; // visage plus long
+      if (z > 0.2) nz += t * 0.12;
+    }
+    p.setXYZ(i, nx * 0.094, ny * 0.112, nz * 0.104);
+  }
+  geo.computeVertexNormals();
+  headGeoCache.set(key, geo);
+  return geo;
+}
+
+const eyeWhite = () => cachedMat('eyeWhite', () => new THREE.MeshStandardMaterial({ color: 0xcfc6b8, roughness: 0.3 }));
+
+function buildHead(rig: HumanoidRig, skin: THREE.Material, eye: THREE.Material | null, gaunt = 0): THREE.Mesh {
+  const skull = mesh(sculptedHeadGeometry(gaunt), skin, rig.head);
+  skull.position.set(0, 0.105, -0.005);
   rig.headMeshes.push(skull);
-  // Mâchoire
-  const jaw = mesh(new RoundedBoxGeometry(0.13, 0.07, 0.1, 3, 0.03), skin, rig.head);
-  jaw.position.set(0, 0.03, 0.035);
-  rig.headMeshes.push(jaw);
-  // Nez
-  const nose = mesh(new THREE.ConeGeometry(0.017, 0.045, 8), skin, rig.head, false);
-  nose.rotation.x = Math.PI / 2;
-  nose.position.set(0, 0.09, 0.105);
-  // Oreilles
+  // Oreilles (coquille aplatie)
   for (const sx of [-1, 1]) {
-    const ear = mesh(new THREE.SphereGeometry(0.025, 10, 8), skin, rig.head, false);
-    ear.scale.set(0.45, 1, 0.8);
-    ear.position.set(sx * 0.095, 0.1, 0);
+    const ear = mesh(new THREE.SphereGeometry(0.026, 12, 10), skin, rig.head, false);
+    ear.scale.set(0.35, 1.05, 0.75);
+    ear.position.set(sx * 0.09, 0.1, -0.012);
+    ear.rotation.y = sx * 0.35;
   }
   if (eye) {
     for (const sx of [-1, 1]) {
-      const e = mesh(new THREE.SphereGeometry(0.012, 10, 8), eye, rig.head, false);
-      e.position.set(sx * 0.036, 0.115, 0.088);
+      const white = mesh(new THREE.SphereGeometry(0.0115, 12, 10), eyeWhite(), rig.head, false);
+      white.position.set(sx * 0.031, 0.119, 0.08);
+      const iris = mesh(new THREE.SphereGeometry(0.0062, 10, 8), eye, rig.head, false);
+      iris.position.set(sx * 0.031, 0.119, 0.0885);
     }
   }
   return skull;
+}
+
+/** Main : paume, quatre doigts légèrement repliés et pouce. */
+function buildHand(parent: THREE.Object3D, mat: THREE.Material, left: boolean): void {
+  const palm = mesh(new RoundedBoxGeometry(0.068, 0.08, 0.03, 2, 0.012), mat, parent);
+  palm.position.y = -0.045;
+  for (let f = 0; f < 4; f++) {
+    const len = [0.068, 0.076, 0.072, 0.058][f];
+    const fg = new THREE.Group();
+    fg.position.set((f - 1.5) * 0.017, -0.083, 0.002);
+    fg.rotation.x = 0.35 + f * 0.05;
+    parent.add(fg);
+    mesh(taperedLimb(0.0085, 0.0072, len, 7), mat, fg, false);
+  }
+  const thumb = new THREE.Group();
+  thumb.position.set(left ? -0.03 : 0.03, -0.035, 0.012);
+  thumb.rotation.set(0.5, 0, left ? 0.7 : -0.7);
+  parent.add(thumb);
+  mesh(taperedLimb(0.01, 0.0085, 0.055, 7), mat, thumb, false);
+}
+
+/** Chevelure : calotte déformée par un bruit pour des mèches irrégulières. */
+function hairGeometry(seed: number): THREE.BufferGeometry {
+  const rnd = mulberry32(seed);
+  const geo = new THREE.SphereGeometry(0.108, 40, 24, 0, Math.PI * 2, 0, Math.PI * 0.6);
+  const p = geo.getAttribute('position');
+  const ph = [rnd() * 6, rnd() * 6, rnd() * 6];
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i);
+    const y = p.getY(i);
+    const z = p.getZ(i);
+    const n = 1 + 0.06 * Math.sin(x * 90 + ph[0]) * Math.sin(z * 70 + ph[1]) + 0.04 * Math.sin((x + y) * 160 + ph[2]);
+    p.setXYZ(i, x * n, y * (0.98 + (n - 1) * 0.5), z * n);
+  }
+  geo.computeVertexNormals();
+  return geo;
 }
 
 /** Le survivant jouable : veste, jean, bottes, sac à dos détaillé, lampe, pistolet. */
@@ -509,15 +590,11 @@ export function buildSurvivor(mats: CharacterMaterials): HumanoidRig {
     skinMat: mats.skin,
   });
   buildHead(rig, mats.skin, mats.eye);
-  // Cheveux (calotte) + barbe courte
-  const hair = mesh(new THREE.SphereGeometry(0.112, 24, 14, 0, Math.PI * 2, 0, Math.PI * 0.55), mats.hair, rig.head);
-  hair.scale.set(0.92, 1.1, 1.04);
-  hair.position.set(0, 0.115, -0.012);
-  hair.rotation.x = -0.42;
-  // Barbe de quelques jours : mâchoire légèrement plus sombre que la peau
-  const stubble = new THREE.MeshStandardMaterial({ color: 0x7a5a48, roughness: 0.8 });
-  const beard = mesh(new RoundedBoxGeometry(0.132, 0.05, 0.085, 3, 0.024), stubble, rig.head, false);
-  beard.position.set(0, 0.025, 0.04);
+  // Cheveux en mèches irrégulières + barbe de quelques jours (coquille sur le bas du visage)
+  const hair = mesh(hairGeometry(7), mats.hair, rig.head);
+  hair.scale.set(0.93, 1.05, 1.04);
+  hair.position.set(0, 0.118, -0.018);
+  hair.rotation.x = -0.5;
 
   // Col de veste + écharpe
   const collar = mesh(new THREE.TorusGeometry(0.075, 0.03, 10, 22), mats.canvas, rig.chest);
@@ -661,7 +738,7 @@ export function buildRunner(mats: CharacterMaterials, seed = 1): HumanoidRig {
     skinMat: mats.infectedSkin,
     bulk: 0.92,
   });
-  buildHead(rig, mats.infectedSkin, null);
+  buildHead(rig, mats.infectedSkin, null, 0.8);
   // Cheveux clairsemés
   const hair = mesh(new THREE.SphereGeometry(0.11, 18, 10, 0, Math.PI, 0, Math.PI * 0.5), mats.hair, rig.head);
   hair.position.y = 0.11;
@@ -699,7 +776,7 @@ export function buildStalker(mats: CharacterMaterials, seed = 1): HumanoidRig {
     skinMat: mats.infectedSkin,
     bulk: 1.12,
   });
-  buildHead(rig, mats.infectedSkin, null);
+  buildHead(rig, mats.infectedSkin, null, 1);
   // Tête éclatée : couronne de lames fongiques
   addFungalGrowth(rig.head, mats, 22, 0.13, seed + 5, 0.12);
   // Plaques sur les épaules et le dos
@@ -1005,6 +1082,11 @@ export function addWind(mat: THREE.Material, amount: number, heightRef: number):
           transformed.z += cos(uTime * 1.5 + ph * 1.3) * 0.5 * hw * ${amount.toFixed(3)} * (0.6 + gust) * uWind;
         }`,
       );
+    // Feuillage : on garde la normale « volumique » des deux côtés (pas de face arrière noire).
+    shader.fragmentShader = shader.fragmentShader.replace(
+      '#include <normal_fragment_begin>',
+      THREE.ShaderChunk.normal_fragment_begin.replace('normal *= faceDirection;', ''),
+    );
   };
   mat.customProgramCacheKey = () => 'wind' + amount + '_' + heightRef;
 }
@@ -1103,23 +1185,113 @@ export function makeFernMaterial(tex: TextureFactory): THREE.MeshStandardMateria
   return m;
 }
 
-/** Carte de feuillage (canopée) : deux quads croisés. */
+/** Normales « sphériques » depuis un centre : éclairage doux et volumique du feuillage. */
+function sphericalNormals(geo: THREE.BufferGeometry, cx = 0, cy = 0, cz = 0, upBias = 0.4): THREE.BufferGeometry {
+  const p = geo.getAttribute('position');
+  const n = geo.getAttribute('normal') as THREE.BufferAttribute;
+  const v = new THREE.Vector3();
+  for (let i = 0; i < p.count; i++) {
+    v.set(p.getX(i) - cx, p.getY(i) - cy + upBias, p.getZ(i) - cz).normalize();
+    n.setXYZ(i, v.x, v.y, v.z);
+  }
+  n.needsUpdate = true;
+  return geo;
+}
+
+/** Carte de feuillage (canopée) : trois quads croisés, normales sphériques. */
 export function makeLeafCardGeometry(size = 1.6): THREE.BufferGeometry {
   const a = new THREE.PlaneGeometry(size, size);
   const b = new THREE.PlaneGeometry(size, size).rotateY(Math.PI / 2);
   const c = new THREE.PlaneGeometry(size, size).rotateX(Math.PI / 2);
-  return mergeSimple([a, b, c]);
+  return sphericalNormals(mergeSimple([a, b, c]), 0, 0, 0, 0.5);
 }
 
-export function makeLeafMaterial(tex: TextureFactory, kind: 'tree' | 'ivy'): THREE.MeshStandardMaterial {
+export function makeLeafMaterial(tex: TextureFactory, kind: 'tree' | 'ivy' | 'bush'): THREE.MeshStandardMaterial {
   const m = new THREE.MeshStandardMaterial({
     map: tex.leaves(kind),
     alphaTest: 0.5,
     side: THREE.DoubleSide,
     roughness: 0.75,
   });
-  if (kind === 'tree') addWind(m, 0.12, 1);
+  addWind(m, kind === 'tree' ? 0.12 : kind === 'bush' ? 0.06 : 0, 1);
   return m;
+}
+
+/** Herbes hautes en cartes alpha : trois quads courbés croisés (base à y = 0). */
+export function makeGrassCardGeometry(): THREE.BufferGeometry {
+  const parts: THREE.BufferGeometry[] = [];
+  for (let i = 0; i < 3; i++) {
+    const g = new THREE.PlaneGeometry(1.0, 1.1, 1, 3);
+    g.translate(0, 0.55, 0);
+    const p = g.getAttribute('position');
+    for (let v = 0; v < p.count; v++) {
+      const t = p.getY(v) / 1.1;
+      p.setZ(v, t * t * 0.18);
+    }
+    g.rotateY((i / 3) * Math.PI + 0.3);
+    parts.push(g);
+  }
+  return sphericalNormals(mergeSimple(parts), 0, -0.6, 0, 0);
+}
+
+export function makeGrassCardMaterial(tex: TextureFactory): THREE.MeshStandardMaterial {
+  const m = new THREE.MeshStandardMaterial({ map: tex.grassCard(), alphaTest: 0.4, side: THREE.DoubleSide, roughness: 0.85 });
+  addWind(m, 0.16, 1.1);
+  return m;
+}
+
+/** Couvre-sol plat (feuilles mortes, mousse). */
+export function makeLitterGeometry(): THREE.BufferGeometry {
+  return new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2).translate(0, 0.02, 0);
+}
+
+export function makeLitterMaterial(tex: TextureFactory): THREE.MeshStandardMaterial {
+  return new THREE.MeshStandardMaterial({
+    map: tex.litter(),
+    transparent: true,
+    depthWrite: false,
+    roughness: 0.95,
+    polygonOffset: true,
+    polygonOffsetFactor: -2,
+  });
+}
+
+/** Liane pendante : bande verticale dont le haut est à y = 0. */
+export function makeVineGeometry(): THREE.BufferGeometry {
+  const g = new THREE.PlaneGeometry(0.7, 1, 1, 6);
+  g.translate(0, -0.5, 0);
+  const p = g.getAttribute('position');
+  for (let v = 0; v < p.count; v++) {
+    const t = -p.getY(v);
+    p.setZ(v, Math.sin(t * Math.PI) * 0.12);
+  }
+  g.computeVertexNormals();
+  return g;
+}
+
+export function makeVineMaterial(tex: TextureFactory): THREE.MeshStandardMaterial {
+  const m = new THREE.MeshStandardMaterial({ map: tex.vine(), alphaTest: 0.45, side: THREE.DoubleSide, roughness: 0.8 });
+  addWind(m, -0.05, -1);
+  return m;
+}
+
+/** Buisson : grappe de cartes de feuillage en dôme. */
+export function makeBushGeometry(seed = 11): THREE.BufferGeometry {
+  const rnd = mulberry32(seed);
+  const parts: THREE.BufferGeometry[] = [];
+  for (let i = 0; i < 7; i++) {
+    const s = 0.7 + rnd() * 0.5;
+    const a = new THREE.PlaneGeometry(s, s);
+    const b = new THREE.PlaneGeometry(s, s).rotateY(Math.PI / 2);
+    const g = mergeSimple([a, b]);
+    g.rotateY(rnd() * Math.PI);
+    g.rotateX((rnd() - 0.5) * 0.6);
+    const ang = (i / 7) * Math.PI * 2;
+    const r = i === 0 ? 0 : 0.35 + rnd() * 0.2;
+    g.translate(Math.cos(ang) * r, i === 0 ? 0.75 : 0.35 + rnd() * 0.3, Math.sin(ang) * r);
+    parts.push(g);
+  }
+  return sphericalNormals(mergeSimple(parts), 0, 0.2, 0, 0.3);
 }
 
 /** Tronc + branches d'un arbre feuillu ; renvoie aussi les positions de grappes de feuilles. */
@@ -1155,16 +1327,16 @@ export function buildTreeTrunk(tex: TextureFactory, seed: number, height = 7): {
     m.rotation.set(0, yaw, pitch);
     // Grappes de feuilles le long et au bout de la branche
     const dir = new THREE.Vector3(0, 1, 0).applyEuler(m.rotation);
-    for (let k = 0; k < 4; k++) {
-      const t = 0.45 + k * 0.22 + rnd() * 0.1;
+    for (let k = 0; k < 7; k++) {
+      const t = 0.4 + k * 0.12 + rnd() * 0.1;
       leafPoints.push(
         new THREE.Vector3(dir.x * len * t + (rnd() - 0.5) * 1.2, y + dir.y * len * t + (rnd() - 0.2) * 1.0, dir.z * len * t + (rnd() - 0.5) * 1.2),
       );
     }
   }
   // Houppier central
-  for (let k = 0; k < 8; k++) {
-    leafPoints.push(new THREE.Vector3((rnd() - 0.5) * 2.4, height * 0.68 + rnd() * 2.2, (rnd() - 0.5) * 2.4));
+  for (let k = 0; k < 18; k++) {
+    leafPoints.push(new THREE.Vector3((rnd() - 0.5) * 3.2, height * 0.68 + rnd() * 2.2, (rnd() - 0.5) * 2.4));
   }
   return { group: g, leafPoints, radius };
 }

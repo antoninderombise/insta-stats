@@ -40,11 +40,16 @@ import {
   buildTruck,
   buildVan,
   buildTreeTrunk,
+  makeGrassCardGeometry,
+  makeGrassCardMaterial,
+  makeLitterGeometry,
+  makeLitterMaterial,
+  makeVineGeometry,
+  makeVineMaterial,
+  makeBushGeometry,
   makeBrickGeometry,
   makeFernGeometry,
   makeFernMaterial,
-  makeGrassClumpGeometry,
-  makeGrassMaterial,
   makeLeafCardGeometry,
   makeLeafMaterial,
   makeRubbleGeometry,
@@ -237,6 +242,9 @@ export class LevelBuilder {
   private ferns = new InstanceSet();
   private leaves = new InstanceSet();
   private ivy = new InstanceSet();
+  private litter = new InstanceSet();
+  private vines = new InstanceSet();
+  private bushes = new InstanceSet();
   private bricks = new InstanceSet();
   private rubble = new InstanceSet();
   private fungus = new InstanceSet();
@@ -262,12 +270,23 @@ export class LevelBuilder {
     P.bounds = { minX: -26, maxX: 37.5, minZ: -176, maxZ: 70 };
     this.beginZone('avenue');
     this.avenue();
+    this.overgrow(-23.5, 23.5, -68, 69, 1);
     this.endZone();
     this.beginZone('parking');
     const parking = this.parkingZone();
+    this.overgrow(-14, -6, -87, -80, 0.9);
+    this.hangVines(-86.9, -14, -6, 3.0, 1, 0.9);
+    this.hangVines(-80.1, -14, -6, 3.0, -1, 0.9);
+    this.hangVines(-107.9, 4, 11, 3.0, 1, 0.9);
+    this.hangVines(-102.1, 4, 11, 3.0, -1, 0.9);
+    this.overgrow(4, 11, -108, -102, 0.9);
+    this.overgrow(-21.5, 21.5, -117.5, -69, 0.12);
+    this.overgrow(-21, 21, -68.4, -66, 1);
+    this.overgrow(-21, 21, -121, -118.2, 1);
     this.endZone();
     this.beginZone('hospital');
     const hospital = this.hospitalZone();
+    this.overgrow(-25.5, 25.5, -175.5, -119, 0.85);
     this.endZone();
     this.scene.add(this.root);
     return {
@@ -296,6 +315,9 @@ export class LevelBuilder {
     this.ferns = new InstanceSet();
     this.leaves = new InstanceSet();
     this.ivy = new InstanceSet();
+    this.litter = new InstanceSet();
+    this.vines = new InstanceSet();
+    this.bushes = new InstanceSet();
     this.bricks = new InstanceSet();
     this.rubble = new InstanceSet();
     this.fungus = new InstanceSet();
@@ -1286,6 +1308,43 @@ export class LevelBuilder {
     }
   }
 
+  /**
+   * Passe de végétation : bruit de taches + test de collision, pour envahir sol, trottoirs,
+   * fissures et pieds de murs sans traverser bâtiments ou véhicules.
+   */
+  private overgrow(minX: number, maxX: number, minZ: number, maxZ: number, amount: number): void {
+    const rnd = this.rnd;
+    const P = this.physics;
+    const probe = new THREE.Vector3();
+    const noise = (x: number, z: number) =>
+      (Math.sin(x * 0.21 + Math.sin(z * 0.13) * 2.1) + Math.sin(z * 0.17 + x * 0.07) + Math.sin((x + z) * 0.53) * 0.5) / 2.5;
+    const n = Math.round((maxX - minX) * (maxZ - minZ) * 2.2 * amount * this.density);
+    for (let i = 0; i < n; i++) {
+      const x = minX + rnd() * (maxX - minX);
+      const z = minZ + rnd() * (maxZ - minZ);
+      const k = noise(x, z) * 0.5 + 0.5; // 0..1 : densité locale
+      if (rnd() > 0.25 + k * 0.75) continue;
+      probe.set(x, 0, z);
+      if (P.resolveCylinder(probe, 0.3, 1.0)) continue;
+      const y = P.groundHeight(x, z, 0.5);
+      if (y > 0.4) continue;
+      const roll = rnd();
+      if (roll < 0.42) this.litter.push(x, y, z, rnd() * 6.28, 0.6 + rnd() * 1.1);
+      else if (roll < 0.82 || k < 0.45) this.grass.push(x, y, z, rnd() * 6.28, (0.45 + rnd() * 0.5) * (0.6 + k * 0.7));
+      else if (roll < 0.9) this.ferns.push(x, y, z, rnd() * 6.28, 0.6 + rnd() * 0.6);
+      else if (roll < 0.97) this.bushes.push(x, y, z, rnd() * 6.28, (0.7 + rnd() * 0.9) * (0.7 + k * 0.5));
+    }
+  }
+
+  /** Lianes pendant d'un bord (plan z constant), le long de x. */
+  private hangVines(z: number, x0: number, x1: number, top: number, facing: number, every = 1.6): void {
+    const rnd = this.rnd;
+    for (let x = x0; x < x1; x += every * (0.5 + rnd())) {
+      const len = 1.5 + rnd() * Math.min(5, top * 0.6);
+      this.vines.push(x, top, z + facing * 0.08, facing > 0 ? 0 : Math.PI, new THREE.Vector3(0.9 + rnd() * 0.6, len, 1));
+    }
+  }
+
   /** Remplit un rectangle de touffes d'herbe (densité par m², échelle min/max). */
   private scatterGrass(minX: number, maxX: number, minZ: number, maxZ: number, perM2: number, sMin: number, sMax: number, y = 0): void {
     const n = Math.round((maxX - minX) * (maxZ - minZ) * perM2 * this.density);
@@ -1320,6 +1379,7 @@ export class LevelBuilder {
         const xx = x + Math.sin(y * 1.3 + s) * 0.6 + (rnd() - 0.5) * 0.5;
         this.ivy.push(xx, y, z + facing * (0.02 + rnd() * 0.05), facing > 0 ? 0 : Math.PI, 0.9 + rnd() * 0.6, 0, (rnd() - 0.5) * 0.6);
       }
+      if (rnd() < 0.6) this.vines.push(x, top + 0.6, z + facing * 0.1, facing > 0 ? 0 : Math.PI, new THREE.Vector3(1, 1.5 + rnd() * 2.5, 1));
     }
   }
 
@@ -1336,6 +1396,7 @@ export class LevelBuilder {
         // Quad vertical orienté vers la rue
         this.ivy.push(x + facing * (0.02 + rnd() * 0.05), y, zz, facing > 0 ? Math.PI / 2 : -Math.PI / 2, 0.9 + rnd() * 0.6, 0, (rnd() - 0.5) * 0.6);
       }
+      if (rnd() < 0.6) this.vines.push(x + facing * 0.1, top + 0.6, z, facing > 0 ? Math.PI / 2 : -Math.PI / 2, new THREE.Vector3(1, 1.5 + rnd() * 2.5, 1));
     }
   }
 
@@ -1388,6 +1449,9 @@ export class LevelBuilder {
     this.ferns.build(mats.fernGeo, mats.fern, false, root);
     this.leaves.build(mats.leafGeo, mats.leaf, true, root);
     this.ivy.build(mats.ivyGeo, mats.ivy, false, root);
+    this.litter.build(mats.litterGeo, mats.litter, false, root);
+    this.vines.build(mats.vineGeo, mats.vine, false, root);
+    this.bushes.build(mats.bushGeo, mats.bush, true, root);
     this.bricks.build(mats.brickGeo, mats.brick, true, root);
     this.rubble.build(mats.rubbleGeo, mats.rubble, true, root);
     this.fungus.build(mats.fungusGeo, mats.fungus, false, root);
@@ -1408,8 +1472,14 @@ export class LevelBuilder {
     }
     fungusGeo.computeVertexNormals();
     return {
-      grassGeo: makeGrassClumpGeometry(),
-      grass: makeGrassMaterial(),
+      grassGeo: makeGrassCardGeometry(),
+      grass: makeGrassCardMaterial(this.tex),
+      litterGeo: makeLitterGeometry(),
+      litter: makeLitterMaterial(this.tex),
+      vineGeo: makeVineGeometry(),
+      vine: makeVineMaterial(this.tex),
+      bushGeo: makeBushGeometry(),
+      bush: makeLeafMaterial(this.tex, 'bush'),
       fernGeo: makeFernGeometry(),
       fern: makeFernMaterial(this.tex),
       leafGeo: makeLeafCardGeometry(1.7),

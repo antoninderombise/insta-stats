@@ -563,52 +563,197 @@ export class TextureFactory {
 
   // ------------------------------------------------------------- alpha (végétation)
 
-  /** Grappe de feuilles avec découpe alpha (cartes de canopée / lierre). */
-  leaves(kind: 'tree' | 'ivy'): THREE.Texture {
+  /** Grappe de feuilles avec découpe alpha (cartes de canopée / lierre) : feuilles ombrées, couches sombres au fond. */
+  leaves(kind: 'tree' | 'ivy' | 'bush'): THREE.Texture {
     const key = 'leaves:' + kind;
     const hit = this.alphaCache.get(key);
     if (hit) return hit;
-    const size = 512;
+    const size = 1024;
     const [c, ctx] = makeCanvas(size);
-    const rnd = mulberry32(kind === 'tree' ? 201 : 202);
+    const rnd = mulberry32(kind === 'tree' ? 201 : kind === 'ivy' ? 202 : 203);
     ctx.clearRect(0, 0, size, size);
-    const count = kind === 'tree' ? 120 : 160;
-    for (let i = 0; i < count; i++) {
-      // Distribution concentrée au centre pour une silhouette de grappe.
+    const count = kind === 'ivy' ? 260 : 420;
+    const baseHue = kind === 'tree' ? 78 : kind === 'ivy' ? 92 : 84;
+    // Rameaux fins sous les feuilles.
+    ctx.strokeStyle = 'hsl(30 25% 16%)';
+    for (let i = 0; i < 9; i++) {
+      ctx.lineWidth = 2 + rnd() * 3;
+      ctx.beginPath();
+      ctx.moveTo(size / 2, size / 2);
       const a = rnd() * Math.PI * 2;
-      const d = Math.pow(rnd(), 0.7) * size * 0.42;
+      ctx.quadraticCurveTo(size / 2 + Math.cos(a + 0.4) * 200, size / 2 + Math.sin(a + 0.4) * 200, size / 2 + Math.cos(a) * 420, size / 2 + Math.sin(a) * 420);
+      ctx.stroke();
+    }
+    for (let i = 0; i < count; i++) {
+      const t = i / count; // fond (sombre) → avant (clair)
+      const a = rnd() * Math.PI * 2;
+      const d = Math.pow(rnd(), 0.65) * size * 0.44;
       const x = size / 2 + Math.cos(a) * d;
       const y = size / 2 + Math.sin(a) * d;
-      const len = (kind === 'tree' ? 26 : 20) + rnd() * 18;
-      const hue = kind === 'tree' ? 70 + rnd() * 35 : 85 + rnd() * 30;
-      const light = 18 + rnd() * 22;
+      const len = (kind === 'ivy' ? 46 : 40) + rnd() * 34;
+      const hue = baseHue + (rnd() - 0.5) * 30;
+      const light = 10 + t * 22 + rnd() * 10 - (d / size) * 6;
+      const sat = 32 + rnd() * 28;
       ctx.save();
       ctx.translate(x, y);
-      ctx.rotate(rnd() * Math.PI * 2);
-      ctx.fillStyle = `hsl(${hue} ${35 + rnd() * 25}% ${light}%)`;
+      ctx.rotate(a + Math.PI / 2 + (rnd() - 0.5) * 1.4);
+      const g = ctx.createLinearGradient(-len * 0.4, 0, len * 0.4, 0);
+      g.addColorStop(0, `hsl(${hue} ${sat}% ${light * 0.75}%)`);
+      g.addColorStop(0.5, `hsl(${hue} ${sat}% ${light * 1.12}%)`);
+      g.addColorStop(1, `hsl(${hue} ${sat}% ${light * 0.85}%)`);
+      ctx.fillStyle = g;
       ctx.beginPath();
       if (kind === 'ivy') {
-        // Feuille de lierre à trois lobes.
         ctx.moveTo(0, len * 0.5);
         ctx.quadraticCurveTo(-len * 0.7, len * 0.2, -len * 0.45, -len * 0.2);
         ctx.quadraticCurveTo(-len * 0.2, -len * 0.35, 0, -len * 0.55);
         ctx.quadraticCurveTo(len * 0.2, -len * 0.35, len * 0.45, -len * 0.2);
         ctx.quadraticCurveTo(len * 0.7, len * 0.2, 0, len * 0.5);
       } else {
-        ctx.ellipse(0, 0, len * 0.32, len * 0.6, 0, 0, Math.PI * 2);
+        // Feuille lancéolée dentelée légèrement.
+        ctx.moveTo(0, len * 0.55);
+        ctx.bezierCurveTo(-len * 0.42, len * 0.25, -len * 0.32, -len * 0.3, 0, -len * 0.6);
+        ctx.bezierCurveTo(len * 0.32, -len * 0.3, len * 0.42, len * 0.25, 0, len * 0.55);
       }
       ctx.fill();
-      ctx.strokeStyle = `hsla(${hue} 40% ${light + 14}% / 0.6)`;
-      ctx.lineWidth = 1.2;
+      ctx.strokeStyle = `hsla(${hue} 35% ${light + 16}% / 0.55)`;
+      ctx.lineWidth = 1.6;
       ctx.beginPath();
       ctx.moveTo(0, len * 0.5);
-      ctx.lineTo(0, -len * 0.45);
+      ctx.lineTo(0, -len * 0.5);
+      for (let k = -2; k <= 2; k++) {
+        ctx.moveTo(0, k * len * 0.15);
+        ctx.lineTo(len * 0.22, k * len * 0.15 - len * 0.12);
+        ctx.moveTo(0, k * len * 0.15);
+        ctx.lineTo(-len * 0.22, k * len * 0.15 - len * 0.12);
+      }
       ctx.stroke();
+      // Feuilles mortes / jaunies éparses.
+      if (rnd() < 0.05) {
+        ctx.fillStyle = 'hsla(40 50% 35% / 0.6)';
+        ctx.fill();
+      }
       ctx.restore();
     }
     const t = this.toTexture(c, true);
     t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
     this.alphaCache.set(key, t);
+    return t;
+  }
+
+  /** Carte d'herbes hautes : dizaines de brins fins peints, base sombre, pointes sèches. */
+  grassCard(): THREE.Texture {
+    const hit = this.alphaCache.get('grassCard');
+    if (hit) return hit;
+    const w = 512;
+    const h = 512;
+    const [c, ctx] = makeCanvas(w);
+    const rnd = mulberry32(401);
+    ctx.clearRect(0, 0, w, h);
+    for (let i = 0; i < 150; i++) {
+      const x0 = w * 0.1 + rnd() * w * 0.8;
+      const len = h * (0.45 + rnd() * 0.53);
+      const bend = (rnd() - 0.5) * w * 0.35;
+      const bw = 3 + rnd() * 5;
+      const dry = rnd();
+      const g = ctx.createLinearGradient(0, h, 0, h - len);
+      g.addColorStop(0, 'hsl(80 35% 9%)');
+      g.addColorStop(0.45, `hsl(${75 + rnd() * 15} ${35 + rnd() * 20}% ${20 + rnd() * 10}%)`);
+      g.addColorStop(1, dry < 0.35 ? `hsl(48 45% ${48 + rnd() * 12}%)` : `hsl(${68 + rnd() * 18} 42% ${36 + rnd() * 14}%)`);
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.moveTo(x0 - bw, h);
+      ctx.quadraticCurveTo(x0 - bw * 0.5 + bend * 0.3, h - len * 0.6, x0 + bend, h - len);
+      ctx.quadraticCurveTo(x0 + bw * 0.5 + bend * 0.3, h - len * 0.6, x0 + bw, h);
+      ctx.fill();
+      // Épis sur certaines tiges.
+      if (rnd() < 0.12) {
+        ctx.fillStyle = 'hsl(45 40% 52%)';
+        ctx.beginPath();
+        ctx.ellipse(x0 + bend, h - len + 12, 4, 16, bend * 0.004, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+    const t = this.toTexture(c, true);
+    t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
+    this.alphaCache.set('grassCard', t);
+    return t;
+  }
+
+  /** Couvre-sol : feuilles mortes, mousse, petites plantes (posé à plat). */
+  litter(): THREE.Texture {
+    const hit = this.alphaCache.get('litter');
+    if (hit) return hit;
+    const size = 512;
+    const [c, ctx] = makeCanvas(size);
+    const rnd = mulberry32(402);
+    ctx.clearRect(0, 0, size, size);
+    // Halo de mousse/terre diffus
+    const rg = ctx.createRadialGradient(size / 2, size / 2, 10, size / 2, size / 2, size / 2);
+    rg.addColorStop(0, 'hsla(70 35% 16% / 0.85)');
+    rg.addColorStop(0.6, 'hsla(60 30% 14% / 0.5)');
+    rg.addColorStop(1, 'hsla(60 30% 14% / 0)');
+    ctx.fillStyle = rg;
+    ctx.fillRect(0, 0, size, size);
+    for (let i = 0; i < 140; i++) {
+      const a = rnd() * Math.PI * 2;
+      const d = Math.pow(rnd(), 0.8) * size * 0.42;
+      ctx.save();
+      ctx.translate(size / 2 + Math.cos(a) * d, size / 2 + Math.sin(a) * d);
+      ctx.rotate(rnd() * 6.28);
+      const len = 10 + rnd() * 20;
+      const r = rnd();
+      ctx.fillStyle = r < 0.55 ? `hsl(${25 + rnd() * 20} ${35 + rnd() * 25}% ${16 + rnd() * 16}%)` : r < 0.85 ? `hsl(${80 + rnd() * 20} 35% ${16 + rnd() * 12}%)` : 'hsl(45 30% 40%)';
+      ctx.beginPath();
+      ctx.ellipse(0, 0, len * 0.4, len, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+    const t = this.toTexture(c, true);
+    t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
+    this.alphaCache.set('litter', t);
+    return t;
+  }
+
+  /** Liane pendante : tiges + feuilles le long, s'amenuisant vers le bas. */
+  vine(): THREE.Texture {
+    const hit = this.alphaCache.get('vine');
+    if (hit) return hit;
+    const w = 256;
+    const h = 1024;
+    const c = document.createElement('canvas');
+    c.width = w;
+    c.height = h;
+    const ctx = c.getContext('2d');
+    if (!ctx) throw new Error('Canvas 2D indisponible');
+    const rnd = mulberry32(403);
+    for (let s = 0; s < 4; s++) {
+      const x0 = w * (0.2 + rnd() * 0.6);
+      const len = h * (0.55 + rnd() * 0.45);
+      ctx.strokeStyle = 'hsl(60 25% 18%)';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(x0, 0);
+      for (let y = 0; y < len; y += 20) ctx.lineTo(x0 + Math.sin(y * 0.02 + s) * 18, y);
+      ctx.stroke();
+      for (let y = 6; y < len; y += 9 + rnd() * 10) {
+        const x = x0 + Math.sin(y * 0.02 + s) * 18;
+        const lsz = (14 + rnd() * 12) * (1 - (y / len) * 0.5);
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.rotate((rnd() - 0.5) * 2.4);
+        ctx.fillStyle = `hsl(${80 + rnd() * 25} ${35 + rnd() * 20}% ${16 + rnd() * 18}%)`;
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.bezierCurveTo(-lsz * 0.6, lsz * 0.3, -lsz * 0.4, lsz, 0, lsz * 1.2);
+        ctx.bezierCurveTo(lsz * 0.4, lsz, lsz * 0.6, lsz * 0.3, 0, 0);
+        ctx.fill();
+        ctx.restore();
+      }
+    }
+    const t = this.toTexture(c, true);
+    t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
+    this.alphaCache.set('vine', t);
     return t;
   }
 
