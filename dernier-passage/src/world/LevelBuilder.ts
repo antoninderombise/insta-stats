@@ -181,20 +181,46 @@ class InstanceSet {
     if (color) this.colors.push(color);
   }
 
-  build(geo: THREE.BufferGeometry, mat: THREE.Material, cast: boolean, parent: THREE.Object3D): THREE.InstancedMesh | null {
-    if (this.matrices.length === 0) return null;
-    const im = new THREE.InstancedMesh(geo, mat, this.matrices.length);
-    for (let i = 0; i < this.matrices.length; i++) im.setMatrixAt(i, this.matrices[i]);
-    if (this.colors.length === this.matrices.length) {
-      for (let i = 0; i < this.colors.length; i++) im.setColorAt(i, this.colors[i]);
+  /**
+   * Construit un InstancedMesh par cellule de 20 m : le frustum culling écarte ce qui est hors champ,
+   * et `chunks` (si fourni) permet de masquer les cellules lointaines.
+   */
+  build(geo: THREE.BufferGeometry, mat: THREE.Material, cast: boolean, parent: THREE.Object3D, chunks?: FoliageChunk[], maxDist = 0): number {
+    if (this.matrices.length === 0) return 0;
+    const cells = new Map<string, number[]>();
+    const v = new THREE.Vector3();
+    for (let i = 0; i < this.matrices.length; i++) {
+      v.setFromMatrixPosition(this.matrices[i]);
+      const k = Math.floor(v.x / 20) + ',' + Math.floor(v.z / 20);
+      const list = cells.get(k);
+      if (list) list.push(i);
+      else cells.set(k, [i]);
     }
-    im.castShadow = cast;
-    im.receiveShadow = true;
-    im.instanceMatrix.needsUpdate = true;
-    im.computeBoundingSphere();
-    parent.add(im);
-    return im;
+    const withColor = this.colors.length === this.matrices.length;
+    for (const idx of cells.values()) {
+      const im = new THREE.InstancedMesh(geo, mat, idx.length);
+      idx.forEach((src, j) => {
+        im.setMatrixAt(j, this.matrices[src]);
+        if (withColor) im.setColorAt(j, this.colors[src]);
+      });
+      im.castShadow = cast;
+      im.receiveShadow = true;
+      im.instanceMatrix.needsUpdate = true;
+      im.computeBoundingSphere();
+      parent.add(im);
+      if (chunks && maxDist > 0 && im.boundingSphere) {
+        chunks.push({ mesh: im, center: im.boundingSphere.center.clone(), radius: im.boundingSphere.radius, maxDist });
+      }
+    }
+    return this.matrices.length;
   }
+}
+
+export interface FoliageChunk {
+  mesh: THREE.InstancedMesh;
+  center: THREE.Vector3;
+  radius: number;
+  maxDist: number;
 }
 
 // ---------------------------------------------------------------------------
@@ -225,6 +251,7 @@ export interface LevelInfo {
     extraction: { minX: number; maxX: number; minZ: number; maxZ: number };
     hordeSpawns: THREE.Vector3[];
   };
+  chunks: FoliageChunk[];
   stats: { drawCalls: number; grass: number; colliders: number };
 }
 
@@ -254,6 +281,7 @@ export class LevelBuilder {
   private readonly loot: LootSpawn[] = [];
   private readonly totals = { drawCalls: 0, grass: 0 };
   treeCount = 0;
+  private readonly chunks: FoliageChunk[] = [];
 
   constructor(
     private readonly scene: THREE.Scene,
@@ -306,6 +334,7 @@ export class LevelBuilder {
       ],
       parking,
       hospital,
+      chunks: this.chunks,
       stats: { drawCalls: this.totals.drawCalls, grass: this.totals.grass, colliders: P.count },
     };
   }
@@ -1459,17 +1488,17 @@ export class LevelBuilder {
     const root = this.zoneRoot;
     this.totals.drawCalls += this.batch.build(root);
     const mats = this.sharedMats();
-    const grassMesh = this.grass.build(mats.grassGeo, mats.grass, false, root);
-    this.ferns.build(mats.fernGeo, mats.fern, false, root);
+    const C = this.chunks;
+    this.totals.grass += this.grass.build(mats.grassGeo, mats.grass, false, root, C, 38);
+    this.ferns.build(mats.fernGeo, mats.fern, false, root, C, 40);
     this.leaves.build(mats.leafGeo, mats.leaf, this.density >= 1, root);
-    this.ivy.build(mats.ivyGeo, mats.ivy, false, root);
-    this.litter.build(mats.litterGeo, mats.litter, false, root);
-    this.vines.build(mats.vineGeo, mats.vine, false, root);
-    this.bushes.build(mats.bushGeo, mats.bush, false, root);
-    this.bricks.build(mats.brickGeo, mats.brick, true, root);
-    this.rubble.build(mats.rubbleGeo, mats.rubble, true, root);
-    this.fungus.build(mats.fungusGeo, mats.fungus, false, root);
-    this.totals.grass += grassMesh ? grassMesh.count : 0;
+    this.ivy.build(mats.ivyGeo, mats.ivy, false, root, C, 60);
+    this.litter.build(mats.litterGeo, mats.litter, false, root, C, 30);
+    this.vines.build(mats.vineGeo, mats.vine, false, root, C, 50);
+    this.bushes.build(mats.bushGeo, mats.bush, false, root, C, 45);
+    this.bricks.build(mats.brickGeo, mats.brick, true, root, C, 35);
+    this.rubble.build(mats.rubbleGeo, mats.rubble, true, root, C, 50);
+    this.fungus.build(mats.fungusGeo, mats.fungus, false, root, C, 40);
   }
 
   private shared: ReturnType<LevelBuilder['makeSharedMats']> | null = null;

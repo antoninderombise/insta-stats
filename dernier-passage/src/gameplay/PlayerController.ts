@@ -230,6 +230,10 @@ export class PlayerController {
       if (inp.isHeld('back')) fwd -= 1;
       if (inp.isHeld('left')) strafe -= 1;
       if (inp.isHeld('right')) strafe += 1;
+      fwd = Math.max(-1, Math.min(1, fwd + inp.moveY));
+      strafe = Math.max(-1, Math.min(1, strafe + inp.moveX));
+      if (Math.abs(fwd) < 0.15) fwd = 0;
+      if (Math.abs(strafe) < 0.15) strafe = 0;
     }
     const moving = fwd !== 0 || strafe !== 0;
     this.sprinting = moving && inp.isHeld('sprint') && !this.aiming && !this.listening && fwd >= 0;

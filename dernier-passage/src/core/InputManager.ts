@@ -88,6 +88,11 @@ export class InputManager {
   private pressed = new Set<Action>();
   private released = new Set<Action>();
 
+  /** Appareil tactile (téléphone, tablette) : commandes à l'écran, pas de Pointer Lock. */
+  static readonly touch = typeof window !== 'undefined' && (matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window) && !matchMedia('(pointer: fine)').matches;
+  /** Déplacement analogique (stick tactile), -1..1. */
+  moveX = 0;
+  moveY = 0;
   mouseDX = 0;
   mouseDY = 0;
   wheel = 0;
@@ -118,6 +123,10 @@ export class InputManager {
   }
 
   requestLock(): void {
+    if (InputManager.touch) {
+      this.setTouchLock(true);
+      return;
+    }
     if (document.pointerLockElement === this.canvas) return;
     const p = this.canvas.requestPointerLock() as unknown as Promise<void> | undefined;
     // Certains navigateurs renvoient une promesse rejetée si le geste n'est pas valide.
@@ -125,7 +134,149 @@ export class InputManager {
   }
 
   exitLock(): void {
-    if (document.pointerLockElement) document.exitPointerLock();
+    if (InputManager.touch) this.setTouchLock(false);
+    else if (document.pointerLockElement) document.exitPointerLock();
+  }
+
+  // ------------------------------------------------------------------ tactile
+
+  private touchUI: HTMLElement | null = null;
+
+  private setTouchLock(on: boolean): void {
+    if (this.locked === on) return;
+    this.locked = on;
+    if (!on) this.reset();
+    this.buildTouchUI();
+    this.touchUI?.classList.toggle('on', on);
+    for (const l of this.lockListeners) l(on);
+  }
+
+  private press(a: Action, down: boolean): void {
+    if (down) {
+      this.held.add(a);
+      this.pressed.add(a);
+    } else {
+      this.held.delete(a);
+      this.released.add(a);
+    }
+  }
+
+  /** Stick gauche, glisser à droite pour la caméra, boutons d'action. */
+  private buildTouchUI(): void {
+    if (this.touchUI) return;
+    const ui = document.createElement('div');
+    ui.id = 'touch-ui';
+    ui.innerHTML =
+      '<div class="t-stick"><div class="t-knob"></div></div>' +
+      [
+        ['fire', 'Tirer'],
+        ['aim', 'Viser'],
+        ['interact', 'Action'],
+        ['crouch', 'Accroupi'],
+        ['sprint', 'Courir'],
+        ['reload', 'Recharger'],
+        ['switchTool', 'Arme'],
+        ['flashlight', 'Lampe'],
+        ['throw', 'Lancer'],
+        ['craft', 'Sac'],
+        ['pause', 'II'],
+      ]
+        .map(([a, l]) => `<button class="t-btn t-${a}" data-a="${a}">${l}</button>`)
+        .join('');
+    document.body.appendChild(ui);
+    this.touchUI = ui;
+    const stick = ui.querySelector('.t-stick') as HTMLElement;
+    const knob = ui.querySelector('.t-knob') as HTMLElement;
+    let stickId = -1;
+    let sx = 0;
+    let sy = 0;
+    let lookId = -1;
+    let lx = 0;
+    let ly = 0;
+    const R = 55;
+    this.canvas.addEventListener(
+      'touchstart',
+      (e) => {
+        if (!this.locked) return;
+        for (const t of Array.from(e.changedTouches)) {
+          if (t.clientX < window.innerWidth * 0.45 && stickId < 0) {
+            stickId = t.identifier;
+            sx = t.clientX;
+            sy = t.clientY;
+            stick.style.left = sx - 70 + 'px';
+            stick.style.top = sy - 70 + 'px';
+            stick.classList.add('active');
+          } else if (lookId < 0) {
+            lookId = t.identifier;
+            lx = t.clientX;
+            ly = t.clientY;
+          }
+        }
+        e.preventDefault();
+      },
+      { passive: false },
+    );
+    this.canvas.addEventListener(
+      'touchmove',
+      (e) => {
+        for (const t of Array.from(e.changedTouches)) {
+          if (t.identifier === stickId) {
+            let dx = t.clientX - sx;
+            let dy = t.clientY - sy;
+            const d = Math.hypot(dx, dy);
+            if (d > R) {
+              dx *= R / d;
+              dy *= R / d;
+            }
+            knob.style.transform = `translate(${dx}px, ${dy}px)`;
+            this.moveX = dx / R;
+            this.moveY = -dy / R;
+          } else if (t.identifier === lookId) {
+            this.mouseDX += (t.clientX - lx) * 1.6;
+            this.mouseDY += (t.clientY - ly) * 1.6;
+            lx = t.clientX;
+            ly = t.clientY;
+          }
+        }
+        e.preventDefault();
+      },
+      { passive: false },
+    );
+    const end = (e: TouchEvent) => {
+      for (const t of Array.from(e.changedTouches)) {
+        if (t.identifier === stickId) {
+          stickId = -1;
+          this.moveX = this.moveY = 0;
+          knob.style.transform = '';
+          stick.classList.remove('active');
+        } else if (t.identifier === lookId) lookId = -1;
+      }
+    };
+    this.canvas.addEventListener('touchend', end);
+    this.canvas.addEventListener('touchcancel', end);
+    for (const b of Array.from(ui.querySelectorAll<HTMLButtonElement>('.t-btn'))) {
+      const a = b.dataset.a as string;
+      const down = (e: Event) => {
+        e.preventDefault();
+        b.classList.add('down');
+        if (a === 'fire') {
+          this.fireHeld = true;
+          this.firePressed = true;
+        } else if (a === 'aim') this.aimHeld = !this.aimHeld;
+        else if (a === 'pause') {
+          for (const l of this.pauseListeners) l();
+        } else this.press(a as Action, true);
+      };
+      const up = (e: Event) => {
+        e.preventDefault();
+        b.classList.toggle('down', a === 'aim' && this.aimHeld);
+        if (a === 'fire') this.fireHeld = false;
+        else if (a !== 'aim' && a !== 'pause') this.press(a as Action, false);
+      };
+      b.addEventListener('touchstart', down, { passive: false });
+      b.addEventListener('touchend', up, { passive: false });
+      b.addEventListener('touchcancel', up, { passive: false });
+    }
   }
 
   onPause(cb: () => void): void {

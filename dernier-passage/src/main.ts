@@ -362,6 +362,20 @@ async function boot(): Promise<void> {
   const grade = engine.grade.uniforms;
   let debugTimer = 0;
   let wasHunted = false;
+  // Masque la végétation lointaine (par cellule), quelques fois par seconde.
+  let cullTimer = 0;
+  const cullDistScale = settings.preset.vegetationDensity < 0.5 ? 0.7 : 1;
+  engine.addUpdate((dt) => {
+    cullTimer -= dt;
+    if (cullTimer > 0) return;
+    cullTimer = 0.2;
+    const cp = engine.camera.position;
+    for (const c of level.chunks) {
+      const d = c.maxDist * cullDistScale + c.radius;
+      c.mesh.visible = c.center.distanceToSquared(cp) < d * d;
+    }
+  });
+
   engine.addUpdate((dt, elapsed) => {
     windUniforms.uTime.value = elapsed;
 

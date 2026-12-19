@@ -39,7 +39,7 @@ export const QUALITY_PRESETS: Record<QualityLevel, QualityPreset> = {
     particles: 550,
   },
   performance: {
-    maxPixelRatio: 0.85,
+    maxPixelRatio: 1,
     shadowMapSize: 1024,
     vegetationDensity: 0.3,
     bloom: false,
@@ -61,7 +61,7 @@ export interface SettingsData {
 const STORAGE_KEY = 'dernier-passage.settings.v2';
 
 const DEFAULTS: SettingsData = {
-  quality: 'medium',
+  quality: typeof window !== 'undefined' && matchMedia('(pointer: coarse)').matches ? 'performance' : 'medium',
   mouseSensitivity: 1,
   masterVolume: 0.8,
   showFps: false,
