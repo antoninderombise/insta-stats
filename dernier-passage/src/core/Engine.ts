@@ -111,7 +111,7 @@ export class Engine {
   }
 
   private pixelRatio(): number {
-    return Math.min(window.devicePixelRatio || 1, this.settings.preset.maxPixelRatio);
+    return Math.min(window.devicePixelRatio || 1, this.settings.preset.maxPixelRatio) * this.resScale;
   }
 
   private makeTarget(): THREE.WebGLRenderTarget {
@@ -176,6 +176,33 @@ export class Engine {
     this.renderer.setAnimationLoop(this.frame);
   }
 
+  /** Résolution dynamique : 0.55..1 × la définition du préréglage, selon les FPS mesurés. */
+  private resScale = 1;
+  private slowTime = 0;
+  private fastTime = 0;
+
+  private adaptResolution(): void {
+    if (this.timeScale === 0) return;
+    if (this.fps < 50) {
+      this.slowTime += 0.5;
+      this.fastTime = 0;
+    } else if (this.fps > 58) {
+      this.fastTime += 0.5;
+      this.slowTime = 0;
+    } else {
+      this.slowTime = this.fastTime = 0;
+    }
+    let next = this.resScale;
+    if (this.slowTime >= 1.5) next = Math.max(0.55, this.resScale - 0.1);
+    else if (this.fastTime >= 5) next = Math.min(1, this.resScale + 0.05);
+    if (next !== this.resScale) {
+      this.resScale = next;
+      this.slowTime = this.fastTime = 0;
+      this.renderer.setPixelRatio(this.pixelRatio());
+      this.composer.setPixelRatio(this.pixelRatio());
+    }
+  }
+
   private frame = (): void => {
     const raw = this.clock.getDelta();
     // Pas plafonné : une micro-saccade ne fait jamais « sauter » la physique.
@@ -188,6 +215,7 @@ export class Engine {
       this.fps = this.fpsFrames / this.fpsTime;
       this.fpsFrames = 0;
       this.fpsTime = 0;
+      this.adaptResolution();
     }
 
     for (let i = 0; i < this.updates.length; i++) this.updates[i](dt, this.elapsed);

@@ -21,7 +21,7 @@ export interface QualityPreset {
 
 export const QUALITY_PRESETS: Record<QualityLevel, QualityPreset> = {
   high: {
-    maxPixelRatio: 2,
+    maxPixelRatio: 1.5,
     shadowMapSize: 4096,
     vegetationDensity: 1,
     bloom: true,
@@ -30,20 +30,20 @@ export const QUALITY_PRESETS: Record<QualityLevel, QualityPreset> = {
     particles: 900,
   },
   medium: {
-    maxPixelRatio: 1.5,
+    maxPixelRatio: 1.25,
     shadowMapSize: 2048,
-    vegetationDensity: 0.65,
+    vegetationDensity: 0.6,
     bloom: true,
-    msaaSamples: 4,
+    msaaSamples: 2,
     textureSize: 1024,
     particles: 550,
   },
   performance: {
-    maxPixelRatio: 1,
+    maxPixelRatio: 0.85,
     shadowMapSize: 1024,
-    vegetationDensity: 0.35,
+    vegetationDensity: 0.3,
     bloom: false,
-    msaaSamples: 2,
+    msaaSamples: 0,
     textureSize: 512,
     particles: 250,
   },
@@ -58,10 +58,10 @@ export interface SettingsData {
   invertY: boolean;
 }
 
-const STORAGE_KEY = 'dernier-passage.settings.v1';
+const STORAGE_KEY = 'dernier-passage.settings.v2';
 
 const DEFAULTS: SettingsData = {
-  quality: 'high',
+  quality: 'medium',
   mouseSensitivity: 1,
   masterVolume: 0.8,
   showFps: false,

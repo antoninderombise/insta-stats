@@ -1332,7 +1332,7 @@ export class LevelBuilder {
         this.treeCount++;
       }
     }
-    const n = Math.round((maxX - minX) * (maxZ - minZ) * 2.2 * amount * this.density);
+    const n = Math.round((maxX - minX) * (maxZ - minZ) * 1.6 * amount * this.density);
     for (let i = 0; i < n; i++) {
       const x = minX + rnd() * (maxX - minX);
       const z = minZ + rnd() * (maxZ - minZ);
@@ -1461,11 +1461,11 @@ export class LevelBuilder {
     const mats = this.sharedMats();
     const grassMesh = this.grass.build(mats.grassGeo, mats.grass, false, root);
     this.ferns.build(mats.fernGeo, mats.fern, false, root);
-    this.leaves.build(mats.leafGeo, mats.leaf, true, root);
+    this.leaves.build(mats.leafGeo, mats.leaf, this.density >= 1, root);
     this.ivy.build(mats.ivyGeo, mats.ivy, false, root);
     this.litter.build(mats.litterGeo, mats.litter, false, root);
     this.vines.build(mats.vineGeo, mats.vine, false, root);
-    this.bushes.build(mats.bushGeo, mats.bush, true, root);
+    this.bushes.build(mats.bushGeo, mats.bush, false, root);
     this.bricks.build(mats.brickGeo, mats.brick, true, root);
     this.rubble.build(mats.rubbleGeo, mats.rubble, true, root);
     this.fungus.build(mats.fungusGeo, mats.fungus, false, root);
