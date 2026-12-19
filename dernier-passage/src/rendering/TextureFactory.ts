@@ -670,6 +670,25 @@ export class TextureFactory {
     return t;
   }
 
+  /** Anneau doux (ondes sonores du mode écoute). */
+  ring(): THREE.Texture {
+    const hit = this.alphaCache.get('ring');
+    if (hit) return hit;
+    const s = 128;
+    const [c, ctx] = makeCanvas(s);
+    const g = ctx.createRadialGradient(s / 2, s / 2, 0, s / 2, s / 2, s / 2);
+    g.addColorStop(0, 'rgba(255,255,255,0)');
+    g.addColorStop(0.72, 'rgba(255,255,255,0)');
+    g.addColorStop(0.86, 'rgba(255,255,255,1)');
+    g.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, s, s);
+    const t = new THREE.CanvasTexture(c);
+    t.colorSpace = THREE.SRGBColorSpace;
+    this.alphaCache.set('ring', t);
+    return t;
+  }
+
   /** Dégradé vertical doux pour les rais de lumière. */
   shaftGradient(): THREE.Texture {
     const hit = this.alphaCache.get('shaft');

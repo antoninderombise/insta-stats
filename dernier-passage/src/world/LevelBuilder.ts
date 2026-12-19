@@ -14,7 +14,10 @@ import * as THREE from 'three';
 import type { Physics } from './Physics';
 import type { Environment } from '../rendering/Environment';
 import { applyBoxUV, mulberry32, type TextureFactory } from '../rendering/TextureFactory';
+import type { SpawnDef } from '../gameplay/EnemyAI';
+import type { LootSpawn } from '../gameplay/InventoryCrafting';
 import {
+  buildBarrier,
   buildBuilding,
   buildBus,
   buildCar,
@@ -179,6 +182,8 @@ export interface LevelInfo {
   spawnYaw: number;
   /** Points d'intérêt pour la caméra panoramique du menu. */
   menuPath: THREE.Vector3[];
+  enemies: SpawnDef[];
+  loot: LootSpawn[];
   stats: { drawCalls: number; grass: number; colliders: number };
 }
 
@@ -192,6 +197,7 @@ export class LevelBuilder {
   private readonly bricks = new InstanceSet();
   private readonly rubble = new InstanceSet();
   private readonly root = new THREE.Group();
+  private readonly loot: LootSpawn[] = [];
 
   constructor(
     private readonly scene: THREE.Scene,
@@ -411,7 +417,50 @@ export class LevelBuilder {
       c.position.set(x, y, z);
       c.rotation.y = yaw;
       this.batch.absorb(c);
-      P.addBoxFromObject(c, new THREE.Vector3(0.39, 0.3, 0.28), { walkable: true, blocksSight: false });
+      P.addBoxFromObject(c, new THREE.Vector3(0.39, 0.3, 0.28), { walkable: false, blocksSight: false });
+      this.loot.push({ pos: new THREE.Vector3(x, y, z), kind: 'crate' });
+    }
+
+    // --- Glissières en béton (franchissables avec Espace) -----------------------
+    for (const [x, z, yaw] of [
+      [-2.6, 47.5, 0.1],
+      [1.6, 47.2, -0.05],
+      [4.2, 13.5, 0.3],
+      [-3.8, -27, -0.15],
+      [0.2, -26.6, 0.05],
+      [3.6, -50, 0.2],
+    ] as [number, number, number][]) {
+      const b = buildBarrier(this.tex);
+      b.group.position.set(x, 0, z);
+      b.group.rotation.y = yaw;
+      this.batch.absorb(b.group);
+      P.addBoxFromObject(b.group, b.half, { walkable: false, blocksSight: false });
+    }
+
+    // --- Objets à ramasser -------------------------------------------------------
+    const pickups: [number, number, LootSpawn['kind'], number?][] = [
+      [-1.2, 58, 'brick'],
+      [7.2, 52, 'rag'],
+      [-7.4, 45, 'bottle'],
+      [14.5, 33, 'alcohol'],
+      [18, 40.5, 'scrap'],
+      [-15, 24, 'ammo', 4],
+      [-19, 29, 'rag'],
+      [-12, 21, 'scrap'],
+      [2.2, 9.4, 'bottle'],
+      [-6.8, 2, 'alcohol'],
+      [7.3, -6, 'brick'],
+      [16, -18, 'ammo', 5],
+      [20, -21, 'scrap'],
+      [12, -14, 'rag'],
+      [-7.2, -33, 'bottle'],
+      [2, -40, 'brick'],
+      [-1.8, -55, 'ammo', 3],
+      [7.4, -60, 'alcohol'],
+    ];
+    for (const [x, z, kind, amount] of pickups) {
+      const y = Math.abs(x) > 6.1 && Math.abs(x) < 9.5 ? 0.16 : 0;
+      this.loot.push({ pos: new THREE.Vector3(x, y, z), kind, amount });
     }
 
     // --- Flaques réfléchissantes -------------------------------------------------
@@ -473,6 +522,8 @@ export class LevelBuilder {
       spawn: new THREE.Vector3(0, 0, 63),
       spawnYaw: Math.PI, // regarde vers -Z (le long de l'avenue)
       menuPath: [new THREE.Vector3(-4, 3.2, 40), new THREE.Vector3(3, 4.5, 12), new THREE.Vector3(-2, 3.8, -18)],
+      enemies: avenueEnemies(),
+      loot: this.loot,
       stats,
     };
   }
@@ -595,6 +646,33 @@ export class LevelBuilder {
     this.scene.add(this.root);
     return { drawCalls, grass: grassMesh ? grassMesh.count : 0, colliders: this.physics.count };
   }
+}
+
+const v = (x: number, z: number, y = 0) => new THREE.Vector3(x, y, z);
+
+/**
+ * Infectés de l'avenue : difficulté croissante du nord au sud.
+ * Les premiers rôdeurs enseignent la furtivité (hautes herbes, contournement),
+ * les traqueurs gardent les zones bruyantes (verre, flaques, métal).
+ */
+function avenueEnemies(): SpawnDef[] {
+  return [
+    // Rôdeur isolé, patrouille lente devant l'îlot d'herbes : contourner ou éliminer par derrière.
+    { type: 'runner', patrol: [v(1.5, 44), v(-3, 40), v(0.5, 34), v(4, 38)], yaw: 3 },
+    // Terrain vague droit : un rôdeur qui fouille les herbes.
+    { type: 'runner', patrol: [v(12, 33), v(19, 36), v(15, 42), v(11, 39)] },
+    // Traqueur dans le terrain vague gauche (zone de verre et de bouteilles).
+    { type: 'stalker', patrol: [v(-14, 22), v(-20, 26), v(-15, 30)] },
+    // Duo autour du bus renversé.
+    { type: 'runner', patrol: [v(3.5, 2), v(4.5, 10)], yaw: 0 },
+    { type: 'runner', patrol: [v(-5, 14), v(-4.5, 20), v(-2, 16)] },
+    // Rôdeur sur le trottoir sud.
+    { type: 'runner', patrol: [v(-7.5, -10, 0.16), v(-7.5, -22, 0.16)] },
+    // Traqueur au milieu de la rue, près des flaques.
+    { type: 'stalker', patrol: [v(1, -34), v(-2, -42), v(2.5, -46)] },
+    // Dernier rôdeur devant la barricade sud.
+    { type: 'runner', patrol: [v(-4, -58), v(4.5, -60), v(0, -63)] },
+  ];
 }
 
 /** Forme de flaque irrégulière (disque bruité). */

@@ -1,24 +1,30 @@
 /**
  * Point d'entrée : construit le moteur, la scène et gère le cycle de vie
- * (chargement → menu panoramique → jeu ⇄ pause).
+ * (chargement → menu panoramique → jeu ⇄ pause, mort → reprise).
  *
- * Phase 2 : zone de test « Avenue » jouable en exploration libre, avec
- * infectés de démonstration (animations procédurales) et outils de debug :
- *   F8 : cycle des atmosphères (avenue / souterrain / hôpital)
- *   F9 : affichage des volumes de collision
+ * Phase 3 : boucle de gameplay complète sur la zone 1 (furtivité, IA, combat,
+ * fouille, craft). Outils de debug :
+ *   F8  : cycle des atmosphères (avenue / souterrain / hôpital)
+ *   F9  : affichage des volumes de collision
+ *   F10 : panneau d'informations techniques
  */
 import * as THREE from 'three';
 import { Engine } from './core/Engine';
 import { Settings } from './core/Settings';
-import { InputManager } from './core/InputManager';
+import { InputManager, actionLabel } from './core/InputManager';
 import { AudioEngine } from './core/AudioEngine';
 import { TextureFactory } from './rendering/TextureFactory';
 import { Environment, type AtmosphereName } from './rendering/Environment';
-import { buildRunner, buildStalker, buildSurvivor, createCharacterMaterials, windUniforms, type HumanoidRig } from './rendering/ModelBuilders';
+import { buildSurvivor, createCharacterMaterials, optimizeRig, windUniforms } from './rendering/ModelBuilders';
 import { Physics } from './world/Physics';
 import { LevelBuilder } from './world/LevelBuilder';
 import { PlayerController } from './gameplay/PlayerController';
+import { EnemyManager, NoiseBus } from './gameplay/EnemyAI';
+import { CombatSystem, TOOL_LABELS } from './gameplay/CombatSystem';
+import { Inventory, LootManager, RECIPES } from './gameplay/InventoryCrafting';
+import { newRunStats } from './gameplay/ObjectiveManager';
 import { UIManager } from './ui/UIManager';
+import type { StealthState } from './ui/HUD';
 
 type GameState = 'loading' | 'menu' | 'playing' | 'paused';
 
@@ -37,6 +43,7 @@ async function boot(): Promise<void> {
       input.requestLock();
     },
   });
+  const hud = ui.hud;
 
   await ui.progress(0.05, 'Génération des textures PBR…');
   const tex = new TextureFactory(engine.renderer, settings.preset.textureSize);
@@ -54,78 +61,151 @@ async function boot(): Promise<void> {
   const physics = new Physics();
   const level = new LevelBuilder(engine.scene, physics, tex, env, settings.preset.vegetationDensity).buildAvenue();
 
-  await ui.progress(0.82, 'Personnages…');
+  await ui.progress(0.8, 'Personnages et infectés…');
   const mats = createCharacterMaterials(tex);
   const survivor = buildSurvivor(mats);
+  optimizeRig(survivor);
   engine.scene.add(survivor.root);
   const player = new PlayerController(survivor, input, physics, engine.camera, settings);
   player.spawn(level.spawn, level.spawnYaw);
-  player.onFootstep = (surface, loud) => audio.footstep(surface, loud);
 
-  // Infectés de démonstration (l'IA arrive en Phase 3).
-  interface Demo {
-    rig: HumanoidRig;
-    path?: [THREE.Vector3, THREE.Vector3];
-    t: number;
-    speed: number;
-    clicking?: boolean;
-  }
-  const demos: Demo[] = [];
-  const addDemo = (rig: HumanoidRig, x: number, z: number, yaw: number, extra: Partial<Demo> = {}) => {
-    rig.root.position.set(x, 0, z);
-    rig.root.rotation.y = yaw;
-    engine.scene.add(rig.root);
-    demos.push({ rig, t: 0, speed: 0, ...extra });
+  const noise = new NoiseBus();
+  const enemies = new EnemyManager(engine.scene, mats, tex, physics, audio, player, noise);
+  enemies.spawn(level.enemies);
+  const inventory = new Inventory();
+  inventory.reset();
+  const loot = new LootManager(engine.scene, tex);
+  loot.add(level.loot);
+  const stats = newRunStats();
+
+  const combat = new CombatSystem(engine.scene, engine.camera, player, enemies, physics, inventory, audio, noise, input, tex, {
+    hitMarker: (head, kill) => hud.hitMarker(head, kill),
+    toast: (t) => hud.toast(t),
+    kill: (_e, stealth) => {
+      if (stealth) stats.stealthKills++;
+      else stats.combatKills++;
+    },
+  });
+  enemies.onKill = (_e, stealth) => {
+    if (stealth) stats.stealthKills++;
+    else stats.combatKills++;
   };
-  addDemo(buildRunner(mats, 3), 2.5, 34, 0.6);
-  addDemo(buildRunner(mats, 8), -2, 24, 0, { path: [new THREE.Vector3(-2, 0, 18), new THREE.Vector3(-2, 0, 30)], speed: 1.1 });
-  addDemo(buildStalker(mats, 4), -4.2, -4, 2.4, { clicking: true });
+
+  player.onFootstep = (surface, loud, radius) => {
+    audio.footstep(surface, loud);
+    noise.emit(player.position, radius, 'step', true);
+  };
+  player.onMoveNoise = (r) => noise.emit(player.position, r, 'step', true);
+  player.onHurt = () => audio.hurt();
+
+  // Point de passage (les checkpoints par zone arrivent en Phase 4).
+  const checkpoint = {
+    pos: level.spawn.clone(),
+    yaw: level.spawnYaw,
+    resources: { ...inventory.resources },
+    items: { ...inventory.items },
+  };
+  let deathTimer = 0;
+  player.onDeath = () => {
+    deathTimer = 0;
+    stats.deaths++;
+    setTimeout(() => { if (!player.alive) hud.showDeath(true); }, 1200);
+  };
+  const respawn = () => {
+    hud.showDeath(false);
+    Object.assign(inventory.resources, checkpoint.resources);
+    Object.assign(inventory.items, checkpoint.items);
+    enemies.clear();
+    enemies.spawn(level.enemies);
+    combat.reset();
+    player.spawn(checkpoint.pos, checkpoint.yaw);
+    closeBag();
+  };
 
   await ui.progress(0.94, 'Compilation des shaders…');
   engine.warmup();
 
   // ------------------------------------------------------------------ état
-  const hudDebug = { colliders: null as THREE.Object3D | null };
+  const debug = { colliders: null as THREE.Object3D | null };
   const atmoCycle: AtmosphereName[] = ['avenue', 'underground', 'hospital'];
+  const darknessOf: Record<string, number> = { avenue: 0, underground: 0.85, hospital: 0.3 };
   let atmoIndex = 0;
+  hud.setObjective('Traverser l’avenue vers le sud sans vous faire repérer.');
 
   const enterMenu = (paused: boolean) => {
     state = paused ? 'paused' : 'menu';
     ui.menus.show(paused);
-    ui.hud.show(false);
+    hud.show(false);
     input.enabled = false;
     engine.timeScale = paused ? 0 : 1;
     if (!paused) env.setAtmosphere('menu');
   };
 
+  const enterPlay = () => {
+    state = 'playing';
+    ui.menus.hide();
+    hud.show(true);
+    input.enabled = true;
+    engine.timeScale = hud.bagOpen ? 0.35 : 1;
+    env.setAtmosphere(atmoCycle[atmoIndex]);
+  };
+
   input.onLockChange((locked) => {
-    if (locked) {
-      state = 'playing';
-      ui.menus.hide();
-      ui.hud.show(true);
-      input.enabled = true;
-      engine.timeScale = 1;
-      env.setAtmosphere(atmoCycle[atmoIndex]);
-    } else if (state === 'playing') {
-      enterMenu(true);
-    }
+    if (locked) enterPlay();
+    else if (state === 'playing') enterMenu(true);
   });
   input.onPause(() => {
-    if (state === 'playing') input.exitLock();
+    if (state !== 'playing') return;
+    if (hud.bagOpen) closeBag();
+    else input.exitLock();
   });
+
+  // ------------------------------------------------------------------ sac de craft
+  function closeBag(): void {
+    hud.showBag(false, inventory);
+    if (state === 'playing') engine.timeScale = 1;
+  }
+  const toggleBag = () => {
+    if (hud.bagOpen) closeBag();
+    else if (player.alive) {
+      hud.showBag(true, inventory);
+      engine.timeScale = 0.35;
+    }
+  };
 
   window.addEventListener('keydown', (e) => {
     if (state !== 'playing') return;
+    if (hud.bagOpen && /^Digit[1-5]$/.test(e.code)) {
+      const i = Number(e.code.slice(5)) - 1;
+      if (i < RECIPES.length) {
+        if (inventory.craft(RECIPES[i])) {
+          audio.craft();
+          hud.toast(`Fabriqué : ${RECIPES[i].label}`);
+        } else hud.toast('Ressources insuffisantes');
+      } else if (inventory.items.medkit > 0 && player.health < 100) {
+        inventory.items.medkit--;
+        player.heal(50);
+        audio.craft();
+        hud.toast('Soigné (+50)');
+      }
+      hud.showBag(true, inventory);
+      return;
+    }
     if (e.code === 'F8') {
       e.preventDefault();
       atmoIndex = (atmoIndex + 1) % atmoCycle.length;
       env.setAtmosphere(atmoCycle[atmoIndex]);
+      enemies.darkness = darknessOf[atmoCycle[atmoIndex]];
+      audio.setReverb(atmoCycle[atmoIndex] === 'underground' ? 0.9 : 0.25);
     } else if (e.code === 'F9') {
       e.preventDefault();
-      if (!hudDebug.colliders) {
-        hudDebug.colliders = physics.debugMesh();
-        engine.scene.add(hudDebug.colliders);
-      } else hudDebug.colliders.visible = !hudDebug.colliders.visible;
+      if (!debug.colliders) {
+        debug.colliders = physics.debugMesh();
+        engine.scene.add(debug.colliders);
+      } else debug.colliders.visible = !debug.colliders.visible;
+    } else if (e.code === 'F10') {
+      e.preventDefault();
+      hud.showDebug(!hud.debugVisible);
     }
   });
 
@@ -143,7 +223,7 @@ async function boot(): Promise<void> {
   const updateMenuCamera = (dt: number) => {
     menuCam.t += dt * 0.025;
     const p = level.menuPath;
-    const u = (Math.sin(menuCam.t * Math.PI * 2 - Math.PI / 2) + 1) / 2; // aller-retour doux
+    const u = (Math.sin(menuCam.t * Math.PI * 2 - Math.PI / 2) + 1) / 2;
     const f = u * (p.length - 1);
     const i = Math.min(p.length - 2, Math.floor(f));
     menuPos.lerpVectors(p[i], p[i + 1], f - i);
@@ -158,48 +238,104 @@ async function boot(): Promise<void> {
   };
   engine.camera.position.copy(level.menuPath[0]);
 
+  // ------------------------------------------------------------------ interactions
+  const updateInteractions = () => {
+    if (!player.alive || player.locked || hud.bagOpen) {
+      hud.setPrompt(null);
+      return;
+    }
+    const key = actionLabel('interact', settings.values.layout);
+    const td = combat.takedownCandidate();
+    if (td) {
+      if (td.possible) {
+        hud.setPrompt(key, td.enemy.type === 'stalker' ? 'Neutraliser (surin)' : 'Neutraliser');
+        if (input.wasPressed('interact')) combat.startTakedown(td.enemy);
+      } else hud.setPrompt(key, 'Neutraliser — surin requis');
+      return;
+    }
+    const item = loot.nearest(player.position, player.bodyYaw);
+    if (item) {
+      hud.setPrompt(key, loot.label(item));
+      if (input.wasPressed('interact')) {
+        const got = loot.take(item, inventory);
+        if (got) {
+          audio.pickup();
+          stats.resourcesFound += got.count;
+          hud.toast(got.text);
+        } else hud.toast('Inventaire plein');
+      }
+      return;
+    }
+    hud.setPrompt(null);
+  };
+
+  const stealthState = (): { state: StealthState; level: number } => {
+    const t = enemies.threat();
+    if (t.hunted) return { state: 'detected', level: 1 };
+    if (t.level > 0.25) return { state: 'suspect', level: t.level };
+    if (player.grassCover > 0.5 && (player.crouching || player.listening)) return { state: 'hidden', level: t.level };
+    return { state: 'exposed', level: t.level };
+  };
+
   // ------------------------------------------------------------------ boucle
   const info = engine.renderer.info;
+  const grade = engine.grade.uniforms;
   let debugTimer = 0;
   engine.addUpdate((dt, elapsed) => {
     windUniforms.uTime.value = elapsed;
 
     if (state === 'playing') {
+      if (input.wasPressed('craft')) toggleBag();
       player.update(dt);
-      ui.hud.setSpread(player.aiming ? 0.1 : player.sprinting ? 1 : player.speed > 0.3 ? 0.55 : 0.25, player.aiming, dt);
+      enemies.listening = player.listening;
+      enemies.update(dt, engine.camera.position);
+      if (!hud.bagOpen) combat.update(dt); // armes inactives pendant que le sac est ouvert
+      loot.update(dt);
+      updateInteractions();
+
+      if (!player.alive) {
+        deathTimer += dt;
+        if (deathTimer > 1.4 && (input.firePressed || input.wasPressed('reload'))) respawn();
+      }
+
+      const st = stealthState();
+      hud.update(
+        dt,
+        {
+          health: player.health,
+          toolLabel: TOOL_LABELS[combat.tool],
+          toolStatus: combat.toolStatus,
+          reloading: combat.reloading > 0,
+          stealth: st.state,
+          threat: st.level,
+          listening: player.listening,
+        },
+        inventory,
+      );
+      hud.setSpread(player.aiming ? 0.1 : player.sprinting ? 1 : player.speed > 0.3 ? 0.55 : 0.25, player.aiming, dt);
     } else if (state === 'menu') {
       updateMenuCamera(dt);
+      enemies.update(dt, engine.camera.position);
     }
 
-    for (const d of demos) {
-      let speed = 0;
-      if (d.path) {
-        d.t += dt * d.speed;
-        const len = d.path[0].distanceTo(d.path[1]);
-        const k = (d.t / len) % 2;
-        const forward = k < 1;
-        const u = forward ? k : 2 - k;
-        d.rig.root.position.lerpVectors(d.path[0], d.path[1], u);
-        const dir = forward ? 1 : -1;
-        const yaw = Math.atan2((d.path[1].x - d.path[0].x) * dir, (d.path[1].z - d.path[0].z) * dir);
-        d.rig.root.rotation.y += Math.atan2(Math.sin(yaw - d.rig.root.rotation.y), Math.cos(yaw - d.rig.root.rotation.y)) * Math.min(1, dt * 5);
-        speed = d.speed;
-      }
-      d.rig.update(dt, { speed, clicking: d.clicking });
-    }
+    // Post-process : mode écoute, dégâts, vie basse
+    const lowHealth = player.alive && player.health < 30 ? (0.25 + 0.15 * Math.sin(elapsed * 5)) * (1 - player.health / 30) : 0;
+    grade.uDamage.value = Math.min(1, player.damageFlash * 0.8 + lowHealth);
+    grade.uListen.value += ((player.listening && state === 'playing' ? 1 : 0) - grade.uListen.value) * Math.min(1, dt * 8);
 
     env.update(dt, elapsed, state === 'playing' || state === 'paused' ? player.position : engine.camera.position, engine.camera);
+    audio.setListener(engine.camera);
 
-    ui.hud.updateFps(engine.fps, dt);
+    hud.updateFps(engine.fps, dt);
     debugTimer += dt;
-    if (state === 'playing' && debugTimer > 0.25) {
+    if (state === 'playing' && hud.debugVisible && debugTimer > 0.25) {
       debugTimer = 0;
       const p = player.position;
-      ui.hud.setDebug(
-        `<b>Zone de test — Avenue</b><br/>` +
-          `Position ${p.x.toFixed(1)}, ${p.y.toFixed(2)}, ${p.z.toFixed(1)} · surface <b>${player.surface}</b> · herbes <b>${Math.round(player.grassCover * 100)}%</b><br/>` +
-          `Draw calls ${info.render.calls} · triangles ${(info.render.triangles / 1000).toFixed(0)}k · colliders ${level.stats.colliders} · touffes ${level.stats.grass}<br/>` +
-          `F lampe · C accroupi · clic droit viser · F8 atmosphère · F9 collisions`,
+      hud.setDebug(
+        `<b>Avenue</b> · ${p.x.toFixed(1)}, ${p.y.toFixed(2)}, ${p.z.toFixed(1)} · ${player.surface} · herbes ${Math.round(player.grassCover * 100)}%<br/>` +
+          `Draw calls ${info.render.calls} · triangles ${(info.render.triangles / 1000).toFixed(0)}k · infectés ${enemies.aliveCount}/${enemies.enemies.length}<br/>` +
+          enemies.enemies.map((e) => `${e.arch.name[0]}:${e.state}`).join(' · ') +
+          `<br/>Furtif ${stats.stealthKills} · combat ${stats.combatKills} · ressources ${stats.resourcesFound}`,
       );
     }
     input.endFrame();
@@ -210,17 +346,20 @@ async function boot(): Promise<void> {
     const w = window as unknown as Record<string, unknown>;
     w.__dp = {
       play: () => {
-        state = 'playing';
-        ui.menus.hide();
-        ui.hud.show(true);
-        input.enabled = true;
         input.locked = true;
-        env.setAtmosphere(atmoCycle[atmoIndex]);
+        enterPlay();
       },
       atmosphere: (name: AtmosphereName) => env.setAtmosphere(name, true),
       player,
       input,
       engine,
+      enemies,
+      combat,
+      inventory,
+      loot,
+      stats,
+      hud,
+      respawn,
       ready: true,
     };
   }

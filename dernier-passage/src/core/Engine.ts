@@ -22,6 +22,7 @@ const GradeShader = {
     uTint: { value: new THREE.Vector3(1.02, 1.0, 0.96) },
     uVignette: { value: 0.32 },
     uDamage: { value: 0 },
+    uListen: { value: 0 },
   },
   vertexShader: /* glsl */ `
     varying vec2 vUv;
@@ -29,7 +30,7 @@ const GradeShader = {
   `,
   fragmentShader: /* glsl */ `
     uniform sampler2D tDiffuse;
-    uniform float uContrast, uSaturation, uVignette, uDamage;
+    uniform float uContrast, uSaturation, uVignette, uDamage, uListen;
     uniform vec3 uLift, uTint;
     varying vec2 vUv;
     void main() {
@@ -42,6 +43,9 @@ const GradeShader = {
       float v = smoothstep(0.85, 0.2, length(d * vec2(1.15, 1.0)));
       col *= mix(1.0, v, uVignette + uDamage * 0.35);
       col = mix(col, col * vec3(1.25, 0.55, 0.5), uDamage * (1.0 - v) * 0.8);
+      // Mode écoute : monochrome froid et assombri.
+      float lum = dot(col, vec3(0.2126, 0.7152, 0.0722));
+      col = mix(col, vec3(lum * 0.55, lum * 0.6, lum * 0.68), uListen);
       gl_FragColor = vec4(clamp(col, 0.0, 1.0), c.a);
     }
   `,
@@ -154,6 +158,15 @@ export class Engine {
   /** Compile les shaders d'avance pour éviter les saccades au premier affichage. */
   warmup(): void {
     this.renderer.compile(this.scene, this.camera);
+  }
+
+  /** Fait avancer la logique sans rendu (tests automatisés). */
+  simulate(dt: number, frames: number): void {
+    for (let f = 0; f < frames; f++) {
+      const d = Math.min(dt, 0.05) * this.timeScale;
+      this.elapsed += d;
+      for (let i = 0; i < this.updates.length; i++) this.updates[i](d, this.elapsed);
+    }
   }
 
   start(): void {

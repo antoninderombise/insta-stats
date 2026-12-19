@@ -3,8 +3,17 @@
 Jeu 3D de survie et d'infiltration à la 3e personne, dans une ville abandonnée que la nature a reprise.
 Rendu HD en temps réel avec Three.js (WebGL2). Tout est procédural : textures, modèles, animations et sons. Aucun asset externe.
 
-> État : **Phases 1 et 2 terminées**. On explore librement la zone 1 (avenue), avec collisions et personnages animés.
-> Combat, IA, craft (Phase 3), les 3 zones complètes et l'audio (Phase 4), puis le polish (Phase 5) restent à faire.
+> État : **Phases 1 à 3 terminées**. La zone 1 (avenue) est jouable avec 8 infectés (6 rôdeurs, 2 traqueurs aveugles), l'infiltration, le combat, la fouille et le craft.
+> Restent à faire : les zones 2 et 3, les objectifs et la victoire, l'ambiance sonore complète (Phase 4), puis le polish et les performances (Phase 5).
+
+### Ce qui marche en Phase 3
+
+- **IA** : patrouille, suspicion, investigation, poursuite, attaque, plus un état « étourdi ». Les rôdeurs voient (cône de vision bloqué par les murs, réduit par l'accroupissement, les hautes herbes et l'obscurité) et entendent. Les traqueurs ne font qu'entendre, mais de loin, et tuent presque d'un coup.
+- **Bruit** : pas selon la surface (verre, flaques, gravats), tirs, impacts et objets lancés. Le tout passe par un bus de bruit commun.
+- **Combat** : pistolet avec visée, dispersion et tir à la tête ×3 ; tuyau au corps à corps ; Molotov qui enflamme une zone ; bouteille ou brique pour faire diversion ; élimination furtive par derrière (le traqueur demande un surin).
+- **Fouille et craft** : 18 objets et 5 caisses. Tab ouvre le sac et ralentit le temps ; les touches 1 à 5 fabriquent ou utilisent un objet.
+- **Mode écoute** (V) : l'image passe en monochrome et les infectés proches apparaissent à travers les murs.
+- **Mort et reprise** au dernier point de passage, inventaire compris.
 
 ## Lancement rapide (PC)
 
@@ -33,9 +42,15 @@ Cliquer sur **Jouer** verrouille la souris (Pointer Lock). **Échap** met le jeu
 | Sprinter / s'accroupir | Maj / C (ou Ctrl) |
 | Viser / tirer | Clic droit / clic gauche |
 | Lampe torche | F |
-| Ramasser, interagir | E |
+| Ramasser, fouiller, élimination furtive | E |
+| Enjamber un obstacle bas / esquiver | Espace |
+| Recharger | R |
+| Lancer (bouteille, brique) | G |
+| Changer d'outil | A en AZERTY (Q en QWERTY), molette, 1 2 3 |
+| Sac et fabrication (ralentit le temps) | Tab, puis 1 à 5 |
+| Mode écoute | V (maintenir) |
 | Pause | Échap |
-| *Debug Phase 2* | F8 : changer d'atmosphère · F9 : voir les collisions |
+| *Debug* | F8 : changer d'atmosphère · F9 : voir les collisions · F10 : panneau de stats |
 
 Les touches suivent leur position physique (`KeyboardEvent.code`), donc ZQSD fonctionne directement sur un clavier AZERTY.
 Le réglage AZERTY/QWERTY change les lettres affichées dans l'interface. En QWERTY, l'outil se change avec Q ; en AZERTY avec A, puisque Q sert à se déplacer.
@@ -59,7 +74,7 @@ src/
   core/
     Engine.ts                renderer HD (sRGB, ACES, PCFSoft), EffectComposer MSAA + bloom + étalonnage/vignette, dt plafonné
     InputManager.ts          clavier/souris, Pointer Lock, libellés AZERTY/QWERTY
-    AudioEngine.ts           Web Audio procédural (pas par surface ; reste en Phase 4)
+    AudioEngine.ts           Web Audio procédural : réverbération, spatialisation, pas, armes, voix
     Settings.ts              réglages persistants + préréglages de qualité
   rendering/
     TextureFactory.ts        textures PBR procédurales (albedo + normal + roughness), UV en mètres
@@ -71,9 +86,9 @@ src/
     Physics.ts               boîtes orientées + cylindres, grille spatiale, résolution de collisions, raycasts, hautes herbes, surfaces
   gameplay/
     PlayerController.ts      contrôleur 3e personne, caméra à ressort anti-collision, zoom de visée, lampe
-    EnemyAI.ts               états et archétypes (Phase 3)
-    CombatSystem.ts          constantes d'équilibrage (Phase 3)
-    InventoryCrafting.ts     ressources et recettes (Phase 3)
+    EnemyAI.ts               machine à états, perception, archétypes, hitbox
+    CombatSystem.ts          armes, projectiles, feu, éliminations, particules
+    InventoryCrafting.ts     inventaire, recettes, objets au sol
     ObjectiveManager.ts      statistiques de partie (Phase 4)
   ui/
     UIManager.ts, HUD.ts, Menus.ts, styles.css   (SVG + polices système, aucune police bitmap)

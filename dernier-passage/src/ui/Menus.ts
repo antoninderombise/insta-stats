@@ -75,7 +75,7 @@ export class Menus {
     this.button(col, 'Contrôles', () => this.go('controls'));
     col.insertAdjacentHTML(
       'beforeend',
-      `<div class="hint">Phase 2 : moteur, rendu HD et zone de test.<br/>Combat, IA et objectifs arrivent en Phase 3.</div>`,
+      `<div class="hint">Zone 1 jouable : traversez l'avenue.<br/>Accroupissez-vous dans les herbes, écoutez (V), évitez les cris.</div>`,
     );
   }
 

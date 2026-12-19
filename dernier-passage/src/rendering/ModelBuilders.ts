@@ -213,6 +213,14 @@ export class HumanoidRig {
   triggerDeath(): void {
     if (this.death < 0) this.death = 0;
   }
+  /** Remet le squelette debout (reprise au checkpoint). */
+  revive(): void {
+    this.death = this.melee = this.attack = -1;
+    this.stagger = this.recoil = 0;
+    this.hips.position.y = HIP_HEIGHT;
+    for (const j of [this.hips, this.spine, this.chest, this.neck, this.head]) j.rotation.set(0, 0, 0);
+    for (const a of [this.armL, this.armR]) a.upper.rotation.set(0, 0, 0);
+  }
   get isMeleeActive(): boolean {
     return this.melee >= 0;
   }
@@ -1222,4 +1230,144 @@ export function mergeSimple(parts: THREE.BufferGeometry[]): THREE.BufferGeometry
   g.setIndex(index);
   g.computeBoundingSphere();
   return g;
+}
+
+// ===========================================================================
+// Optimisation des personnages
+// ===========================================================================
+
+/**
+ * Fusionne, pour chaque os, les maillages enfants qui partagent un matériau.
+ * Un personnage passe d'environ 70 à environ 25 draw calls, sans changer son animation.
+ * Les maillages référencés dans `keep` (lentille de lampe…) restent séparés.
+ */
+export function optimizeRig(rig: HumanoidRig): void {
+  const keep = new Set<THREE.Object3D>(Object.values(rig.sockets));
+  const units: THREE.Object3D[] = [];
+  rig.root.traverse((o) => {
+    if (o.children.some((c) => (c as THREE.Mesh).isMesh)) units.push(o);
+  });
+  for (const unit of units) {
+    const byMat = new Map<THREE.Material, THREE.Mesh[]>();
+    for (const c of unit.children) {
+      const m = c as THREE.Mesh;
+      if (!m.isMesh || m.children.length > 0 || keep.has(m)) continue;
+      const mat = m.material as THREE.Material;
+      const list = byMat.get(mat) ?? [];
+      list.push(m);
+      byMat.set(mat, list);
+    }
+    for (const [mat, list] of byMat) {
+      if (list.length < 2) continue;
+      const parts = list.map((m) => {
+        m.updateMatrix();
+        return m.geometry.clone().applyMatrix4(m.matrix);
+      });
+      const merged = new THREE.Mesh(mergeSimple(parts), mat);
+      merged.castShadow = list.some((m) => m.castShadow);
+      merged.receiveShadow = true;
+      for (const m of list) unit.remove(m);
+      unit.add(merged);
+    }
+  }
+  rig.headMeshes.length = 0;
+  rig.bodyMeshes.length = 0;
+}
+
+// ===========================================================================
+// Objets lançables et ramassables
+// ===========================================================================
+
+export type PickupKind = 'ammo' | 'rag' | 'alcohol' | 'scrap' | 'bottle' | 'brick';
+
+function bottleGeometry(): THREE.LatheGeometry {
+  return profileLathe(
+    [
+      [0, 0.0],
+      [0.005, 0.035],
+      [0.13, 0.036],
+      [0.17, 0.016],
+      [0.24, 0.013],
+      [0.245, 0.0],
+    ],
+    14,
+  );
+}
+
+/** Petit modèle 3D d'un objet ramassable ou lancé. */
+export function buildPickupModel(kind: PickupKind | 'molotov', tex: TextureFactory): THREE.Group {
+  const g = new THREE.Group();
+  const add = (geo: THREE.BufferGeometry, mat: THREE.Material) => mesh(geo, mat, g);
+  switch (kind) {
+    case 'ammo': {
+      const box = cachedMat('ammoBox', () => new THREE.MeshStandardMaterial({ color: 0x3d4a2c, roughness: 0.6, metalness: 0.4 }));
+      const band = cachedMat('ammoBand', () => new THREE.MeshStandardMaterial({ color: 0xc9a23a, roughness: 0.5, metalness: 0.5 }));
+      add(new RoundedBoxGeometry(0.22, 0.12, 0.12, 2, 0.015), box).position.y = 0.06;
+      add(new THREE.BoxGeometry(0.225, 0.025, 0.125), band).position.y = 0.09;
+      break;
+    }
+    case 'rag': {
+      const cloth = cachedMat('ragPickup', () => tex.material('fabric', { color: 0xb8ab90 }));
+      const r = add(new THREE.TorusGeometry(0.07, 0.04, 8, 16), cloth);
+      r.rotation.x = Math.PI / 2;
+      r.position.y = 0.04;
+      r.scale.z = 0.7;
+      break;
+    }
+    case 'alcohol':
+    case 'bottle':
+    case 'molotov': {
+      const glass = cachedMat(kind === 'alcohol' ? 'glassBrown' : 'glassGreen', () =>
+        new THREE.MeshStandardMaterial({
+          color: kind === 'alcohol' ? 0x5a3010 : 0x2f5a35,
+          roughness: 0.08,
+          metalness: 0.1,
+          transparent: true,
+          opacity: 0.85,
+          envMapIntensity: 1.5,
+        }),
+      );
+      add(bottleGeometry(), glass);
+      if (kind === 'molotov') {
+        const rag = cachedMat('molotovRag', () => tex.material('fabric', { color: 0xc8b896 }));
+        const wick = add(new THREE.ConeGeometry(0.02, 0.09, 8), rag);
+        wick.position.y = 0.27;
+      }
+      break;
+    }
+    case 'brick': {
+      const brick = cachedMat('brickPickup', () => tex.material('brickMoss', { color: 0xd0a090 }));
+      add(makeBrickGeometry(), brick).position.y = 0.035;
+      break;
+    }
+    case 'scrap': {
+      const metal = cachedMat('scrapMetal', () => tex.rustMaterial(0x77736a, 0.8));
+      for (let i = 0; i < 3; i++) {
+        const p = add(new THREE.BoxGeometry(0.16 - i * 0.03, 0.012, 0.05 + i * 0.02), metal);
+        p.position.set((i - 1) * 0.03, 0.01 + i * 0.012, (i - 1) * 0.02);
+        p.rotation.y = i * 0.7;
+      }
+      break;
+    }
+  }
+  return g;
+}
+
+/** Glissière en béton basse (franchissable avec Espace). */
+export function buildBarrier(tex: TextureFactory): PropResult {
+  const g = new THREE.Group();
+  const shape = new THREE.Shape();
+  shape.moveTo(-0.3, 0);
+  shape.lineTo(0.3, 0);
+  shape.lineTo(0.22, 0.25);
+  shape.lineTo(0.1, 0.82);
+  shape.lineTo(-0.1, 0.82);
+  shape.lineTo(-0.22, 0.25);
+  shape.lineTo(-0.3, 0);
+  const geo = new THREE.ExtrudeGeometry(shape, { depth: 2.4, bevelEnabled: true, bevelSize: 0.02, bevelThickness: 0.02, bevelSegments: 1 });
+  geo.translate(0, 0, -1.2);
+  geo.rotateY(Math.PI / 2);
+  applyBoxUV(geo, 1.5);
+  mesh(geo, cachedMat('barrier', () => tex.material('concrete', { color: 0xd8d2c6 })), g);
+  return { group: g, half: new THREE.Vector3(1.22, 0.42, 0.32) };
 }

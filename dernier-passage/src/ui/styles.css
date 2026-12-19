@@ -101,3 +101,58 @@ input[type='checkbox'] { accent-color: var(--accent); width: 18px; height: 18px;
   font-size: 14px; letter-spacing: 0.08em; color: var(--ink); text-shadow: 0 1px 4px rgba(0, 0, 0, 0.8);
 }
 .prompt kbd { font-family: var(--font); border: 1px solid var(--ink-dim); border-radius: 3px; padding: 1px 7px; margin-right: 8px; font-size: 12px; }
+
+/* ---------------------------------------------------------------- HUD Phase 3 */
+.hitmarker { position: absolute; left: 50%; top: 50%; width: 44px; height: 44px; transform: translate(-50%, -50%); opacity: 0; transition: opacity 0.12s; color: var(--ink); }
+
+.vitals { position: absolute; left: 28px; bottom: 28px; }
+.health { display: flex; align-items: center; gap: 10px; color: var(--ink); }
+.health .heart { width: 20px; height: 20px; opacity: 0.85; }
+.health .bar { width: 190px; height: 5px; background: rgba(243, 234, 216, 0.15); overflow: hidden; }
+.health .bar > i { display: block; height: 100%; width: 100%; background: var(--ink); transform-origin: left; transition: transform 0.25s ease; }
+.health.low { color: var(--danger); animation: pulse 0.9s ease-in-out infinite; }
+.health.low .bar > i { background: var(--danger); }
+@keyframes pulse { 50% { opacity: 0.55; } }
+
+.tool { position: absolute; right: 30px; bottom: 26px; text-align: right; text-shadow: 0 1px 4px rgba(0, 0, 0, 0.7); }
+.tool .ammo { font-size: 30px; font-weight: 300; letter-spacing: 0.06em; font-variant-numeric: tabular-nums; min-height: 36px; }
+.tool .name { font-size: 12px; letter-spacing: 0.22em; text-transform: uppercase; color: var(--ink-dim); margin-top: 2px; }
+.tool .resources { display: flex; gap: 14px; justify-content: flex-end; margin-top: 10px; font-size: 13px; color: var(--ink-dim); font-variant-numeric: tabular-nums; }
+.tool .resources span { display: inline-flex; align-items: center; gap: 4px; }
+.ico { width: 18px; height: 18px; }
+
+.stealth { position: absolute; top: 18px; left: 50%; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 2px; }
+.stealth .eye { width: 64px; height: 40px; transition: color 0.3s; filter: drop-shadow(0 1px 3px rgba(0, 0, 0, 0.6)); }
+.stealth .eye circle, .stealth .eye path { transition: stroke-dashoffset 0.15s linear, opacity 0.3s; }
+.stealth .label { font-size: 11px; letter-spacing: 0.24em; text-transform: uppercase; color: var(--ink-dim); min-height: 14px; }
+
+.objective { position: absolute; top: 22px; left: 28px; font-size: 13px; letter-spacing: 0.08em; color: var(--ink-dim); max-width: 340px; line-height: 1.5; text-shadow: 0 1px 4px rgba(0, 0, 0, 0.7); }
+.toast {
+  position: absolute; left: 50%; bottom: 120px; transform: translateX(-50%);
+  font-size: 14px; letter-spacing: 0.06em; padding: 8px 16px; background: rgba(10, 8, 6, 0.55); border-left: 2px solid var(--accent);
+}
+.listen { position: absolute; top: 74px; left: 50%; transform: translateX(-50%); font-size: 11px; letter-spacing: 0.4em; text-transform: uppercase; color: #cfd9e2; }
+
+.bag {
+  position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
+  background: rgba(12, 10, 8, 0.78); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+  border: 1px solid var(--line); padding: 24px 28px; min-width: 560px;
+}
+.bag h2 { margin: 0 0 16px; font-weight: 300; letter-spacing: 0.28em; text-transform: uppercase; font-size: 16px; }
+.bag .cols { display: grid; grid-template-columns: 180px 1fr; gap: 26px; }
+.bag .res { display: flex; justify-content: space-between; font-size: 13px; padding: 5px 0; border-bottom: 1px solid var(--line); color: var(--ink-dim); }
+.bag .res b { color: var(--ink); font-weight: 500; }
+.bag .recipe { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 12px; padding: 7px 0; border-bottom: 1px solid var(--line); }
+.bag .recipe b { display: block; font-weight: 500; font-size: 14px; }
+.bag .recipe small { color: var(--ink-dim); font-size: 12px; }
+.bag .recipe em { font-style: normal; color: var(--ink-dim); font-variant-numeric: tabular-nums; }
+.bag .recipe.no { opacity: 0.4; }
+.bag kbd, .prompt kbd { font-family: var(--font); border: 1px solid var(--ink-dim); border-radius: 3px; padding: 1px 7px; font-size: 12px; }
+.bag .hint { margin: 14px 0 0; font-size: 12px; color: var(--ink-dim); }
+
+.death {
+  position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  background: radial-gradient(ellipse at center, rgba(40, 8, 4, 0.35), rgba(8, 4, 2, 0.85)); pointer-events: auto; cursor: pointer;
+}
+.death h2 { font-size: 42px; font-weight: 200; letter-spacing: 0.3em; text-transform: uppercase; margin: 0 0 14px; }
+.death p { color: var(--ink-dim); letter-spacing: 0.08em; }
