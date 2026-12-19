@@ -531,10 +531,10 @@ function buildHead(rig: HumanoidRig, skin: THREE.Material, eye: THREE.Material |
   }
   if (eye) {
     for (const sx of [-1, 1]) {
-      const white = mesh(new THREE.SphereGeometry(0.0115, 12, 10), eyeWhite(), rig.head, false);
-      white.position.set(sx * 0.031, 0.119, 0.08);
-      const iris = mesh(new THREE.SphereGeometry(0.0062, 10, 8), eye, rig.head, false);
-      iris.position.set(sx * 0.031, 0.119, 0.0885);
+      const white = mesh(new THREE.SphereGeometry(0.0088, 12, 10), eyeWhite(), rig.head, false);
+      white.position.set(sx * 0.031, 0.118, 0.0765);
+      const iris = mesh(new THREE.SphereGeometry(0.0042, 10, 8), eye, rig.head, false);
+      iris.position.set(sx * 0.031, 0.118, 0.0838);
     }
   }
   return skull;
