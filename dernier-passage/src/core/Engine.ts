@@ -16,10 +16,10 @@ export type UpdateFn = (dt: number, elapsed: number) => void;
 const GradeShader = {
   uniforms: {
     tDiffuse: { value: null as THREE.Texture | null },
-    uContrast: { value: 1.06 },
-    uSaturation: { value: 0.92 },
-    uLift: { value: new THREE.Vector3(0.012, 0.01, 0.006) },
-    uTint: { value: new THREE.Vector3(1.02, 1.0, 0.96) },
+    uContrast: { value: 1.14 },
+    uSaturation: { value: 1.12 },
+    uLift: { value: new THREE.Vector3(0.004, 0.01, 0.012) },
+    uTint: { value: new THREE.Vector3(0.97, 1.03, 0.96) },
     uVignette: { value: 0.32 },
     uDamage: { value: 0 },
     uListen: { value: 0 },

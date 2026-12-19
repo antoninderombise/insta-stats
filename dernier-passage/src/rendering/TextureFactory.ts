@@ -592,8 +592,8 @@ export class TextureFactory {
       const y = size / 2 + Math.sin(a) * d;
       const len = (kind === 'ivy' ? 46 : 40) + rnd() * 34;
       const hue = baseHue + (rnd() - 0.5) * 30;
-      const light = 10 + t * 22 + rnd() * 10 - (d / size) * 6;
-      const sat = 32 + rnd() * 28;
+      const light = (10 + t * 22 + rnd() * 10 - (d / size) * 6) * (kind === 'bush' ? 0.72 : 1);
+      const sat = 45 + rnd() * 30;
       ctx.save();
       ctx.translate(x, y);
       ctx.rotate(a + Math.PI / 2 + (rnd() - 0.5) * 1.4);
@@ -659,7 +659,7 @@ export class TextureFactory {
       const g = ctx.createLinearGradient(0, h, 0, h - len);
       g.addColorStop(0, 'hsl(80 35% 9%)');
       g.addColorStop(0.45, `hsl(${75 + rnd() * 15} ${35 + rnd() * 20}% ${20 + rnd() * 10}%)`);
-      g.addColorStop(1, dry < 0.35 ? `hsl(48 45% ${48 + rnd() * 12}%)` : `hsl(${68 + rnd() * 18} 42% ${36 + rnd() * 14}%)`);
+      g.addColorStop(1, dry < 0.12 ? `hsl(52 45% ${44 + rnd() * 12}%)` : `hsl(${82 + rnd() * 22} ${55 + rnd() * 20}% ${30 + rnd() * 16}%)`);
       ctx.fillStyle = g;
       ctx.beginPath();
       ctx.moveTo(x0 - bw, h);
@@ -703,7 +703,7 @@ export class TextureFactory {
       ctx.rotate(rnd() * 6.28);
       const len = 10 + rnd() * 20;
       const r = rnd();
-      ctx.fillStyle = r < 0.55 ? `hsl(${25 + rnd() * 20} ${35 + rnd() * 25}% ${16 + rnd() * 16}%)` : r < 0.85 ? `hsl(${80 + rnd() * 20} 35% ${16 + rnd() * 12}%)` : 'hsl(45 30% 40%)';
+      ctx.fillStyle = r < 0.35 ? `hsl(${25 + rnd() * 20} ${35 + rnd() * 25}% ${16 + rnd() * 16}%)` : r < 0.85 ? `hsl(${80 + rnd() * 20} 35% ${16 + rnd() * 12}%)` : 'hsl(45 30% 40%)';
       ctx.beginPath();
       ctx.ellipse(0, 0, len * 0.4, len, 0, 0, Math.PI * 2);
       ctx.fill();
@@ -782,7 +782,7 @@ export class TextureFactory {
         ctx.save();
         ctx.translate(w / 2, y);
         ctx.rotate(side * (1.15 - t * 0.3));
-        ctx.fillStyle = `hsl(${88 + rnd() * 18} ${40 + rnd() * 15}% ${22 + rnd() * 12}%)`;
+        ctx.fillStyle = `hsl(${92 + rnd() * 18} ${55 + rnd() * 18}% ${26 + rnd() * 14}%)`;
         ctx.beginPath();
         ctx.moveTo(0, 0);
         ctx.quadraticCurveTo(len * 0.12 * side, -len * 0.5, 0, -len);

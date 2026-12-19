@@ -1329,9 +1329,9 @@ export class LevelBuilder {
       const y = P.groundHeight(x, z, 0.5);
       if (y > 0.4) continue;
       const roll = rnd();
-      if (roll < 0.42) this.litter.push(x, y, z, rnd() * 6.28, 0.6 + rnd() * 1.1);
-      else if (roll < 0.82 || k < 0.45) this.grass.push(x, y, z, rnd() * 6.28, (0.45 + rnd() * 0.5) * (0.6 + k * 0.7));
-      else if (roll < 0.9) this.ferns.push(x, y, z, rnd() * 6.28, 0.6 + rnd() * 0.6);
+      if (roll < 0.3) this.litter.push(x, y, z, rnd() * 6.28, 0.6 + rnd() * 1.1);
+      else if (roll < 0.62 || k < 0.4) this.grass.push(x, y, z, rnd() * 6.28, (0.45 + rnd() * 0.5) * (0.6 + k * 0.7));
+      else if (roll < 0.86) this.ferns.push(x, y, z, rnd() * 6.28, (0.8 + rnd() * 0.9) * (0.7 + k * 0.5));
       else if (roll < 0.97) this.bushes.push(x, y, z, rnd() * 6.28, (0.7 + rnd() * 0.9) * (0.7 + k * 0.5));
     }
   }

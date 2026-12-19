@@ -25,10 +25,10 @@ interface AtmosphereDef {
 
 const ATMOSPHERES: Record<AtmosphereName, AtmosphereDef> = {
   avenue: {
-    fogColor: new THREE.Color(0xc9a77a),
-    fogDensity: 0.0125,
-    sunIntensity: 3.4,
-    sunColor: new THREE.Color(0xffc98a),
+    fogColor: new THREE.Color(0x8ea69a),
+    fogDensity: 0.016,
+    sunIntensity: 3.8,
+    sunColor: new THREE.Color(0xfff0c4),
     hemiIntensity: 1.05,
     envIntensity: 0.55,
     exposure: 1.0,
@@ -36,10 +36,10 @@ const ATMOSPHERES: Record<AtmosphereName, AtmosphereDef> = {
     shaftOpacity: 0.22,
   },
   menu: {
-    fogColor: new THREE.Color(0xc59f73),
-    fogDensity: 0.014,
+    fogColor: new THREE.Color(0x88a296),
+    fogDensity: 0.017,
     sunIntensity: 3.2,
-    sunColor: new THREE.Color(0xffc283),
+    sunColor: new THREE.Color(0xffeec0),
     hemiIntensity: 0.95,
     envIntensity: 0.5,
     exposure: 1.0,
@@ -69,8 +69,8 @@ const ATMOSPHERES: Record<AtmosphereName, AtmosphereDef> = {
     shaftOpacity: 0.16,
   },
   hospital: {
-    fogColor: new THREE.Color(0x9fa7a6),
-    fogDensity: 0.03,
+    fogColor: new THREE.Color(0x7e948c),
+    fogDensity: 0.019,
     sunIntensity: 1.3,
     sunColor: new THREE.Color(0xe8d6bc),
     hemiIntensity: 0.9,
@@ -119,7 +119,7 @@ export class Environment {
     scene.add(this.sky);
 
     // --- Lumières -----------------------------------------------------------
-    this.hemi = new THREE.HemisphereLight(0xbcd2e8, 0x4a3b28, start.hemiIntensity);
+    this.hemi = new THREE.HemisphereLight(0xc4dcea, 0x34461f, start.hemiIntensity);
     scene.add(this.hemi);
 
     this.sun = new THREE.DirectionalLight(start.sunColor, start.sunIntensity);
